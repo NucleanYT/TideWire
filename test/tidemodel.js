@@ -7,12 +7,15 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const BIN = fileURLToPath(new URL('../bin/tidewire.js', import.meta.url));
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-tm-'));
-let models = ['qwen2.5:7b'], oldApi = false, pulled = [], created = [];
+let models = ['qwen2.5:7b'], oldApi = false, pulled = [], created = [], trainedExists = false, trainedTools = true;
+const TRAINED = 'hf.co/TideWire/tidewire-coder-7b-GGUF:Q4_K_M';
 const srv = http.createServer(async (req, res) => {
   let b = ''; for await (const ch of req) b += ch; const j = b ? JSON.parse(b) : {};
   if (req.url === '/api/tags') return res.end(JSON.stringify({ models: models.map((name) => ({ name })) }));
+  if (req.url === '/api/show') return res.end(JSON.stringify({ capabilities: j.model === TRAINED && !trainedTools ? ['completion'] : ['completion', 'tools'] }));
   if (req.url === '/api/pull') {
     pulled.push(j.model);
+    if (j.model === TRAINED && !trainedExists) { res.statusCode = 500; return res.end('{"error":"pull model manifest: file does not exist"}'); }
     res.write(JSON.stringify({ status: 'pulling manifest' }) + '\n');
     for (const done of [0, 5e8, 1e9, 1.9e9]) res.write(JSON.stringify({ status: 'pulling abcdef123', total: 1.9e9, completed: done }) + '\n');
     res.write(JSON.stringify({ status: 'verifying sha256 digest' }) + '\n');
@@ -59,6 +62,21 @@ try {
   const r = await cli(['install-model', 'large'], [['Switch Tidewire', 'y']]);
   const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
   check('older Ollama: builds from a Modelfile', /FROM qwen2\.5-coder:14b/.test(created[0]?.modelfile || '') && /PARAMETER num_ctx 8192/.test(created[0]?.modelfile) && cfg.model.name === 'tidewire', r.out + JSON.stringify(created));
+} catch (e) { failed++; console.log(e.message); }
+try {
+  // standard size: trained model missing → falls back to the plain coder base
+  oldApi = false; created = []; pulled = []; trainedExists = false;
+  fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'ollama', name: 'm', baseUrl: U } }));
+  let r = await cli(['install-model', 'standard'], [['Switch Tidewire', 'y']]);
+  check('trained model not on Hugging Face yet: falls back to qwen2.5-coder:7b', pulled[0] === TRAINED && pulled[1] === 'qwen2.5-coder:7b' && created[0]?.from === 'qwen2.5-coder:7b' && r.out.includes('using Qwen 2.5 Coder instead'), r.out);
+  // trained model exists and can use tools → used
+  created = []; pulled = []; trainedExists = true; trainedTools = true;
+  r = await cli(['install-model', 'standard'], [['Switch Tidewire', 'y']]);
+  check('trained model available: tidewire is built from it', pulled.length === 1 && created[0]?.from === TRAINED && r.out.includes('fine-tuned'), r.out);
+  // trained model exists but Ollama can't use tools with it → fallback
+  created = []; pulled = []; trainedTools = false;
+  r = await cli(['install-model', 'standard'], [['Switch Tidewire', 'y']]);
+  check('trained model without tool support: falls back', created[0]?.from === 'qwen2.5-coder:7b', r.out);
 } catch (e) { failed++; console.log(e.message); }
 try {
   fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'ollama', name: 'm', baseUrl: 'http://127.0.0.1:1' } }));

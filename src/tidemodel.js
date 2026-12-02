@@ -7,6 +7,12 @@ import { c, choose, confirm } from './ui.js';
 
 export const MODEL_NAME = 'tidewire';
 
+// Fine-tuned on Tidewire's own conversations (training/train-tidewire.ipynb), hosted on Hugging Face.
+// Used when available; otherwise the plain Qwen 2.5 Coder base below is used.
+export const TRAINED = {
+  standard: process.env.TIDEWIRE_TRAINED_STANDARD || 'hf.co/TideWire/tidewire-coder-7b-GGUF:Q4_K_M',
+};
+
 export const SIZES = [
   { key: 'small', base: 'qwen2.5-coder:3b', download: '~1.9 GB', vram: 4, ctx: 16384, label: 'Small · fast, works on most PCs' },
   { key: 'standard', base: 'qwen2.5-coder:7b', download: '~4.7 GB', vram: 8, ctx: 16384, label: 'Standard · best balance' },
@@ -142,6 +148,22 @@ export async function create(baseUrl, size) {
   await readNdjson(r, show);
 }
 
+/** Does Ollama say this model can use tools? true / false, or null if this Ollama doesn't report it. */
+async function supportsTools(baseUrl, name) {
+  try {
+    const r = await fetch(trim(baseUrl) + '/api/show', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: name, name }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const j = await r.json();
+    if (Array.isArray(j.capabilities)) return j.capabilities.includes('tools');
+    if (typeof j.template === 'string') return /\.Tools/.test(j.template);
+  } catch {}
+  return null;
+}
+
 async function hasModel(baseUrl, name) {
   const r = await fetch(trim(baseUrl) + '/api/tags', { signal: AbortSignal.timeout(5000) });
   const j = await r.json();
@@ -177,10 +199,26 @@ export async function installTidewireModel(cfg, { sizeKey } = {}) {
     size = SIZES[i];
   }
 
-  console.log(`\n  ${c.bold('1/2')} downloading ${size.base} ${c.dim('(only the first time)')}`);
-  await pull(baseUrl, size.base);
-  console.log(`  ${c.bold('2/2')} building ${c.acc('tidewire')}`);
-  await create(baseUrl, size);
+  // prefer the version fine-tuned on Tidewire's conversations, if there is one for this size
+  let build = size;
+  const trained = TRAINED[size.key];
+  if (trained) {
+    console.log(`\n  ${c.bold('1/2')} downloading the trained Tidewire model ${c.dim('(only the first time)')}`);
+    try {
+      await pull(baseUrl, trained);
+      const tools = await supportsTools(baseUrl, trained);
+      if (tools === false) throw new Error('this Ollama version cannot use tools with it');
+      build = { ...size, base: trained };
+    } catch (e) {
+      console.log(c.warn(`  the trained model isn't usable here (${e.message.split('\n')[0]}), using Qwen 2.5 Coder instead`));
+    }
+  }
+  if (build === size) {
+    console.log(`\n  ${c.bold('1/2')} downloading ${size.base} ${c.dim('(only the first time)')}`);
+    await pull(baseUrl, size.base);
+  }
+  console.log(`  ${c.bold('2/2')} building ${c.acc('tidewire')}${build.base !== size.base ? c.dim(' (fine-tuned)') : ''}`);
+  await create(baseUrl, build);
   if (!(await hasModel(baseUrl, MODEL_NAME))) throw new Error('Ollama finished but the tidewire model is missing. Try again, or run: ollama list');
   console.log(c.ok(`  ✓ the tidewire model is ready`) + c.dim(`  (also works outside Tidewire: ollama run tidewire)`));
 
