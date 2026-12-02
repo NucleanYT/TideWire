@@ -3,6 +3,7 @@ import { Agent } from './agent.js';
 import { P } from './paths.js';
 import { c, ask, confirm, getRl, closeRl, BANNER, short } from './ui.js';
 import { modelOptions, resolveModel, applyModel } from './models.js';
+import { installTidewireModel } from './tidemodel.js';
 
 /**
  * Switch model interactively. `input` may be empty (show the list and ask), a list number,
@@ -86,6 +87,7 @@ const HELP = `${c.bold('Chat commands')}
   /clear         forget this conversation (memory stays)
   /memory        show what ${'Tidewire'} remembers
   /model         switch model (list, number or name: /model qwen)
+  /install-tidewire-model   download and build Tidewire's own model (Ollama)
   /exit          quit
 ${c.dim('Anything else is sent to the agent. It asks before running commands or writing files.')}`;
 
@@ -127,6 +129,15 @@ export async function repl(cfg) {
       } else if (cmd === 'memory') {
         const m = fs.existsSync(P.memory) ? fs.readFileSync(P.memory, 'utf8').trim() : '';
         console.log(m || c.dim('  nothing remembered yet'));
+      } else if (cmd === 'install-tidewire-model' || cmd === 'install-model') {
+        try {
+          if (await installTidewireModel(cfg)) {
+            agent.noTools = false;
+            console.log(c.dim('  conversation kept, carry on'));
+          }
+        } catch (e) {
+          console.log(c.err('  ✗ ' + e.message));
+        }
       } else if (cmd === 'model' || cmd === 'models') {
         const arg = text.slice(1).trim().split(/\s+/).slice(1).join(' ');
         if (await switchModel(cfg, arg)) {

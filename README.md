@@ -62,6 +62,7 @@ When it wants to run a command or write a file you see exactly what, and choose 
 | `tidewire run "<task>"` | Do one task and exit |
 | `tidewire onboard` | Set up the model, name, folder and Telegram |
 | `tidewire model [name]` | Switch model (pick from a list, or give a name) |
+| `tidewire install-model [size]` | Build Tidewire's own model in Ollama (`/install-tidewire-model` in the chat) |
 | `tidewire start` / `stop` / `status` | Run in the background for Telegram |
 | `tidewire start --foreground` | Same, but in this terminal |
 | `tidewire logs [-f] [-n 20]` | The action log; `-f` follows it live |
@@ -75,6 +76,22 @@ When it wants to run a command or write a file you see exactly what, and choose 
 In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a reply.
 
 **Switch models mid-conversation** with `/model`: it lists your models (on OpenRouter, only the free ones, tool-capable first) and you pick a number. You can also type part of a name, like `/model qwen`. The conversation carries on with the new model, and the choice is saved for next time. The Telegram bot has `/model` too.
+
+## The Tidewire model
+
+Tidewire has its own model for Ollama, called `tidewire`. It's an open model (Qwen 2.5, which is good at using tools) packaged with Tidewire's personality and settings tuned for agent work. The biggest one is a much larger context window, since Ollama's default is small and cuts long tasks off. To install it, type this in the chat:
+
+```
+/install-tidewire-model
+```
+
+or run `tidewire install-model [small|standard|large]`. It checks your graphics card, recommends a size, downloads the base model with a progress bar, builds `tidewire`, and switches to it. It also works on its own with `ollama run tidewire`. The recipe is in [`model/Modelfile`](model/Modelfile).
+
+| Size | Based on | Download | Good for |
+| --- | --- | --- | --- |
+| small | qwen2.5:3b | ~1.9 GB | most PCs, fast |
+| standard | qwen2.5:7b | ~4.7 GB | 8 GB+ graphics cards |
+| large | qwen2.5:14b | ~9 GB | 12 GB+ graphics cards |
 
 ## Updating
 

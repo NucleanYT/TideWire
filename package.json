@@ -1,6 +1,6 @@
 {
   "name": "tidewire",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "An open-source AI agent that runs on your own computer: chat in the terminal or Telegram, and it runs commands, edits files and remembers things, asking before anything risky.",
   "type": "module",
   "bin": {
@@ -16,7 +16,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/run.js && node test/telegram.js && node test/update.js"
+    "test": "node test/run.js && node test/telegram.js && node test/update.js && node test/tidemodel.js"
   },
   "keywords": ["ai", "agent", "ollama", "cli", "telegram", "local"],
   "author": "NucleanYT",

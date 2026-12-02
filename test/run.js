@@ -117,7 +117,7 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.3', r.out);
+check('version', r.out.trim() === '0.1.4', r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });

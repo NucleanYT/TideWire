@@ -12,6 +12,7 @@ import { listModels, chat } from './model.js';
 import { undo, skillList } from './tools.js';
 import { runBot, tg, newPairCode } from './telegram.js';
 import { VERSION, latestVersion, newer, runUpdate, maybeUpdate } from './update.js';
+import { installTidewireModel } from './tidemodel.js';
 
 const BIN = fileURLToPath(new URL('../bin/tidewire.js', import.meta.url));
 const PKG = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
@@ -23,6 +24,8 @@ ${c.bold('Usage')}
   tidewire run "<task>"         do one task and exit
   tidewire onboard              set up the model, name, folder and Telegram
   tidewire model [name]         switch model (also /model inside the chat)
+  tidewire install-model [small|standard|large]
+                                build Tidewire's own model in Ollama (/install-tidewire-model in the chat)
   tidewire start [--foreground] run in the background and answer on Telegram
   tidewire stop | status        stop it / is it running?
   tidewire logs [-f] [-n 20]    the action log (-f to follow live)
@@ -252,6 +255,12 @@ export async function main(argv) {
     case 'run':
       if (!args.length) throw new Error('usage: tidewire run "<task>"');
       return oneShot(needConfig(), args.join(' '));
+    case 'install-model':
+    case 'install-tidewire-model': {
+      const cfg = config.load();
+      await installTidewireModel(cfg, { sizeKey: args[0] });
+      return closeRl();
+    }
     case 'model':
     case 'models':
       await switchModel(needConfig(), args.join(' '));
