@@ -1,5 +1,6 @@
 import * as config from './config.js';
-import { listModels, listModelsDetailed } from './model.js';
+import { listModels } from './model.js';
+import { modelOptions, isOpenRouter } from './models.js';
 import { P, resolveUserPath } from './paths.js';
 import { c, ask, choose, confirm } from './ui.js';
 import fs from 'node:fs';
@@ -11,57 +12,27 @@ const PRESETS = [
   { label: 'Other OpenAI-compatible URL (LM Studio, vLLM…)', baseUrl: '', hint: '' },
 ];
 
-// Models known to handle tool calling well, best first.
-const GOOD = [/qwen3/, /qwen2\.5/, /llama3\.[123]/, /mistral/, /gpt-oss/, /command-r/, /firefunction/, /hermes/];
-const rank = (n) => {
-  const i = GOOD.findIndex((r) => r.test(n));
-  return i < 0 ? 99 : i;
-};
-
-async function pickOpenRouterFree(m) {
-  let all = [];
-  try {
-    all = await listModelsDetailed(m);
-  } catch (e) {
-    console.log(c.warn(`  couldn't list models: ${e.message}`));
-    return (await ask('  model name (free ones end in :free)')) || '';
-  }
-  const free = all.filter((x) => x.free);
-  if (!free.length) {
-    console.log(c.warn('  OpenRouter returned no free models right now.'));
-    return (await ask('  model name')) || '';
-  }
-  // tool-capable first (the agent needs tools to act), then the usual favourites
-  free.sort((a, b) => (b.tools === true) - (a.tools === true) || rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
-  const shown = free.slice(0, 20);
-  const withTools = free.filter((x) => x.tools).length;
-  console.log(c.dim(`  ${free.length} free models, ${withTools} of them can use tools (run commands, edit files).`));
-  console.log(c.dim('  Free models have daily request limits on OpenRouter, and every tool step is one request.'));
-  const labels = shown.map((x) => x.id + (x.tools ? c.dim('  · can use tools') : c.dim('  · chat only')));
-  const i = await choose('  Which free model?', [...labels, c.dim('type a name myself')], 0);
-  if (i === shown.length) return (await ask('  model name')) || shown[0].id;
-  return shown[i].id;
-}
-
 async function pickModel(m) {
-  if (m.provider === 'openai' && /openrouter\.ai/i.test(m.baseUrl)) return pickOpenRouterFree(m);
-  let models = [];
+  let opts = null;
   try {
-    models = await listModels(m);
+    opts = await modelOptions(m);
   } catch (e) {
     console.log(c.warn(`  couldn't list models: ${e.message}`));
   }
-  if (m.provider === 'ollama' && !models.length) {
-    console.log(c.dim('  No Ollama models found. In another terminal run:  ollama pull qwen2.5:7b'));
-    return (await ask('  model name', 'qwen2.5:7b')) || 'qwen2.5:7b';
+  if (!opts || !opts.items.length) {
+    if (m.provider === 'ollama') {
+      console.log(c.dim('  No Ollama models found. In another terminal run:  ollama pull qwen2.5:7b'));
+      return (await ask('  model name', 'qwen2.5:7b')) || 'qwen2.5:7b';
+    }
+    return (await ask(isOpenRouter(m) ? '  model name (free ones end in :free)' : '  model name')) || '';
   }
-  if (!models.length) return (await ask('  model name')) || '';
-  const sorted = [...models].sort((a, b) => rank(a) - rank(b));
-  const shown = sorted.slice(0, 15);
-  const labels = shown.map((n) => (rank(n) < 99 ? n + c.dim('  · good with tools') : n));
-  const i = await choose('  Which model?', [...labels, c.dim('type a name myself')], 0);
-  if (i === shown.length) return (await ask('  model name')) || shown[0];
-  return shown[i];
+  console.log(c.dim('  ' + opts.heading + '.'));
+  if (isOpenRouter(m)) console.log(c.dim('  Free models have daily request limits on OpenRouter, and every tool step is one request.'));
+  console.log(c.dim('  You can switch any time later by typing /model in the chat.'));
+  const labels = opts.items.map((x) => x.id + (x.note ? c.dim('  · ' + x.note) : ''));
+  const i = await choose(isOpenRouter(m) ? '  Which free model?' : '  Which model?', [...labels, c.dim('type a name myself')], 0);
+  if (i === opts.items.length) return (await ask('  model name')) || opts.items[0].id;
+  return opts.items[i].id;
 }
 
 export async function onboard() {

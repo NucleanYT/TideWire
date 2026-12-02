@@ -17,6 +17,7 @@ function decide(messages, hasTools, model) {
   const last = messages.at(-1);
   if (last.role === 'tool') return { content: 'Done. Result: ' + String(last.content).split('\n')[0].slice(0, 60) };
   const u = String(last.content).toLowerCase();
+  if (u.includes('which model')) return { content: 'model=' + model };
   if (!hasTools) return { content: 'plain reply (no tools)' };
   if (u.includes('list')) return { call: { name: 'list_dir', args: { path: '.' } } };
   if (u.includes('write')) return { call: { name: 'write_file', args: { path: 'notes.txt', content: 'new notes\n' } } };
@@ -116,14 +117,13 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.1', r.out);
+check('version', r.out.trim() === '0.1.2', r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });
 r = await cli(['onboard'], [
   ['pick a number', '1'],                          // ollama (default URL is not running here)
   ['Ollama URL', ollama.baseUrl],
-  ['Which model?', ''],
   ['pick a number', '1'],                          // first = qwen2.5 (good with tools)
   ['called?', 'Saturn'],
   ['works in', WORK],
@@ -174,6 +174,20 @@ check('undo twice fails cleanly', r.code === 1 && r.out.includes('gone'), r.out)
 r = await cli([], [['›', '/help'], ['/exit', 'hello'], ['hi there', '/memory'], ['Roblox', '/exit']]);
 check('repl: chat + slash commands', r.code === 0 && r.out.includes('hi there') && r.out.includes('/clear'), r.out);
 
+// switch model mid-conversation: list + number, part of a name, unknown name
+r = await cli([], [
+  ['›', 'which model'], ['model=qwen2.5:7b', '/model'], ['number or name', '2'],
+  ['switched to notools', 'which model'], ['model=notools', '/model qwen'],
+  ['switched to qwen2.5:7b', '/model nothing-like-this'], ['no model called', 'which model'],
+  ['model=qwen2.5:7b', '/exit'],
+]);
+check('/model: switch by number, by part of a name, reject unknown', r.code === 0 && r.out.includes('conversation kept') && r.out.includes('← current'), r.out);
+r = await cli(['model', 'notools']);
+check('tidewire model <name> saves to config', JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')).model.name === 'notools', r.out);
+r = await cli(['run', 'which model']);
+check('next run uses the switched model', r.out.includes('model=notools'), r.out);
+await cli(['model', 'qwen2.5:7b']);
+
 // permission deny via config
 r = await cli(['config', 'set', 'permissions.run_shell', 'deny']);
 r = await cli(['run', 'shell please']);
@@ -212,7 +226,6 @@ r = await cli(['onboard'], [
   ['pick a number', '4'],          // other URL
   ['base URL', OR],
   ['API key', 'sk-test'],
-  ['Which free model?', ''],
   ['pick a number', '1'],
   ['called?', ''],
   ['works in', WORK],

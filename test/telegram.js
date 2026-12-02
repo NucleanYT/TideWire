@@ -28,11 +28,13 @@ const srv = http.createServer(async (req, res) => {
     if (m === 'sendMessage') { sent.push(j); waiters.forEach((w) => w()); return ok({ message_id: sent.length, chat: { id: j.chat_id }, text: j.text }); }
     return ok(true);
   }
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'm' }, { name: 'qwen2.5:7b' }] }));
   if (req.url === '/api/chat') {
     const last = j.messages.at(-1);
     let msg;
     if (last.role === 'tool') msg = { role: 'assistant', content: 'shell said: ' + last.content.split('\n')[0] };
     else if (/shell/.test(last.content)) msg = { role: 'assistant', content: '', tool_calls: [{ function: { name: 'run_shell', arguments: { command: 'echo tg-ok' } } }] };
+    else if (/which model/.test(last.content)) msg = { role: 'assistant', content: 'model=' + j.model };
     else msg = { role: 'assistant', content: 'hello from your PC' };
     return res.end(JSON.stringify({ message: msg, done: true }) + '\n');
   }
@@ -74,6 +76,14 @@ try {
   check('approve button runs the command', true);
   const log = fs.readFileSync(path.join(HOME, 'logs', 'actions.jsonl'), 'utf8');
   check('action logged with telegram channel', /"channel":"telegram"/.test(log));
+  msg(me, '/model');
+  await until(() => sent.some((s) => /Send \/model/.test(s.text)));
+  check('/model lists models', /qwen2\.5:7b/.test(sent.at(-1).text));
+  msg(me, '/model qwen');
+  await until(() => sent.some((s) => /Switched to qwen2\.5:7b/.test(s.text)));
+  msg(me, 'which model');
+  await until(() => sent.some((s) => s.text === 'model=qwen2.5:7b'));
+  check('/model switches and the next reply uses it', JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')).model.name === 'qwen2.5:7b');
 } catch (e) { failed++; console.log(e.message); }
 p.kill(); srv.close();
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

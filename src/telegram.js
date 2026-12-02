@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Agent } from './agent.js';
 import * as config from './config.js';
 import * as log from './log.js';
+import { modelOptions, resolveModel, applyModel } from './models.js';
 
 const API = (token) => `${process.env.TIDEWIRE_TELEGRAM_API || 'https://api.telegram.org'}/bot${token}/`;
 
@@ -83,15 +84,35 @@ export async function runBot(cfg, say = console.log) {
 
   async function handleText(msg) {
     const chatId = msg.chat.id;
-    const text = (msg.text || '').trim();
+    const text = (msg.text || '').trim().replace(/^(\/\w+)@\w+/, '$1');
     if (text === '/start' || text === '/help') {
-      return send(chatId, `Hi! I'm ${cfg.assistantName}, running on your computer. Just message me what you need.\n\n/clear  forget this chat\n/logs  last 10 actions\n/whoami  your Telegram id`);
+      return send(chatId, `Hi! I'm ${cfg.assistantName}, running on your computer. Just message me what you need.\n\n/clear  forget this chat\n/model  switch model\n/logs  last 10 actions\n/whoami  your Telegram id`);
     }
     if (text === '/clear') {
       agentFor(chatId).reset();
       return send(chatId, 'Conversation cleared.');
     }
     if (text === '/whoami') return send(chatId, String(msg.from.id));
+    if (text === '/model' || text.startsWith('/model ')) {
+      const arg = text.slice(6).trim();
+      let opts = null;
+      try {
+        opts = await modelOptions(cfg.model, 15);
+      } catch (e) {
+        if (!arg) return send(chatId, `Using ${cfg.model.name}. Couldn't list models (${e.message}). Send /model <name> to switch.`);
+      }
+      if (!arg) {
+        const list = (opts?.items || []).map((it, i) => `${i + 1}. ${it.id}${it.note ? ' · ' + it.note : ''}${it.id === cfg.model.name ? '  ← current' : ''}`);
+        return send(chatId, `Using ${cfg.model.name}\n\n${opts?.heading || ''}:\n${list.join('\n')}\n\nSend /model <number or name> to switch.`);
+      }
+      const r = resolveModel(opts, arg);
+      if (r.matches) return send(chatId, `"${arg}" matches several:\n${r.matches.join('\n')}`);
+      if (r.none) return send(chatId, `No model called "${arg}". Send /model to see the list.`);
+      applyModel(cfg, r.id);
+      for (const a of agents.values()) a.noTools = false;
+      say(`model switched to ${r.id}`);
+      return send(chatId, `✓ Switched to ${r.id}. Conversation kept.`);
+    }
     if (text === '/logs') {
       const last = log.readAll().slice(-10);
       return send(chatId, last.length ? last.map((e) => `${e.id} ${e.status} ${e.tool} — ${e.summary}`.slice(0, 200)).join('\n') : 'No actions yet.');

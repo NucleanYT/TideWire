@@ -7,7 +7,7 @@ import * as log from './log.js';
 import { P, ensureDirs, resolveUserPath } from './paths.js';
 import { c, closeRl } from './ui.js';
 import { onboard } from './onboard.js';
-import { repl, oneShot } from './repl.js';
+import { repl, oneShot, switchModel } from './repl.js';
 import { listModels, chat } from './model.js';
 import { undo, skillList } from './tools.js';
 import { runBot, tg, newPairCode } from './telegram.js';
@@ -21,6 +21,7 @@ ${c.bold('Usage')}
   tidewire                      chat in the terminal (runs setup the first time)
   tidewire run "<task>"         do one task and exit
   tidewire onboard              set up the model, name, folder and Telegram
+  tidewire model [name]         switch model (also /model inside the chat)
   tidewire start [--foreground] run in the background and answer on Telegram
   tidewire stop | status        stop it / is it running?
   tidewire logs [-f] [-n 20]    the action log (-f to follow live)
@@ -246,6 +247,10 @@ export async function main(argv) {
     case 'run':
       if (!args.length) throw new Error('usage: tidewire run "<task>"');
       return oneShot(needConfig(), args.join(' '));
+    case 'model':
+    case 'models':
+      await switchModel(needConfig(), args.join(' '));
+      return closeRl();
     case 'onboard':
     case 'setup':
       await onboard();

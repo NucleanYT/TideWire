@@ -61,6 +61,7 @@ When it wants to run a command or write a file you see exactly what, and choose 
 | `tidewire` | Chat in the terminal (runs setup the first time) |
 | `tidewire run "<task>"` | Do one task and exit |
 | `tidewire onboard` | Set up the model, name, folder and Telegram |
+| `tidewire model [name]` | Switch model (pick from a list, or give a name) |
 | `tidewire start` / `stop` / `status` | Run in the background for Telegram |
 | `tidewire start --foreground` | Same, but in this terminal |
 | `tidewire logs [-f] [-n 20]` | The action log; `-f` follows it live |
@@ -71,6 +72,8 @@ When it wants to run a command or write a file you see exactly what, and choose 
 | `tidewire doctor` | Check that everything works |
 
 In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a reply.
+
+**Switch models mid-conversation** with `/model`: it lists your models (on OpenRouter, only the free ones, tool-capable first) and you pick a number. You can also type part of a name, like `/model qwen`. The conversation carries on with the new model, and the choice is saved for next time. The Telegram bot has `/model` too.
 
 ## Telegram
 

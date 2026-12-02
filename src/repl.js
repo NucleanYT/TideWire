@@ -2,6 +2,51 @@ import fs from 'node:fs';
 import { Agent } from './agent.js';
 import { P } from './paths.js';
 import { c, ask, confirm, getRl, closeRl, BANNER, short } from './ui.js';
+import { modelOptions, resolveModel, applyModel } from './models.js';
+
+/**
+ * Switch model interactively. `input` may be empty (show the list and ask), a list number,
+ * a full name or part of a name. Returns true when the model changed.
+ */
+export async function switchModel(cfg, input) {
+  let opts = null;
+  try {
+    opts = await modelOptions(cfg.model);
+  } catch (e) {
+    console.log(c.warn(`  couldn't list models (${e.message})`));
+  }
+  let pick = String(input || '').trim();
+  if (!pick) {
+    console.log(`  now using ${c.bold(cfg.model.name)} ${c.dim('via ' + cfg.model.provider)}`);
+    if (!opts || !opts.items.length) {
+      console.log(c.dim('  type /model <name> to switch'));
+      return false;
+    }
+    console.log(c.dim('  ' + opts.heading + ':'));
+    opts.items.forEach((it, i) =>
+      console.log(`  ${c.acc(String(i + 1).padStart(2))}  ${it.id}${it.note ? c.dim('  · ' + it.note) : ''}${it.id === cfg.model.name ? c.ok('  ← current') : ''}`)
+    );
+    pick = (await ask(c.dim('  number or name, Enter to keep:'))) || '';
+    if (!pick) return false;
+  }
+  const r = resolveModel(opts, pick);
+  if (r.matches) {
+    console.log(c.warn(`  "${pick}" matches several models, be more specific:`));
+    for (const m of r.matches) console.log('    ' + m);
+    return false;
+  }
+  if (r.none) {
+    console.log(c.err(`  no model called "${pick}"`) + (cfg.model.provider === 'ollama' ? c.dim(`  (to download it: ollama pull ${pick})`) : c.dim('  (type /model to see the list)')));
+    return false;
+  }
+  if (r.id === cfg.model.name) {
+    console.log(c.dim(`  already using ${r.id}`));
+    return false;
+  }
+  applyModel(cfg, r.id);
+  console.log(c.ok(`  ✓ switched to ${r.id}`) + c.dim(opts ? '' : '  (couldn\'t check it exists, try saying hi)'));
+  return true;
+}
 
 function terminalAgent(cfg) {
   let lineOpen = false;
@@ -40,7 +85,7 @@ const HELP = `${c.bold('Chat commands')}
   /help          this list
   /clear         forget this conversation (memory stays)
   /memory        show what ${'Tidewire'} remembers
-  /model         show the model in use
+  /model         switch model (list, number or name: /model qwen)
   /exit          quit
 ${c.dim('Anything else is sent to the agent. It asks before running commands or writing files.')}`;
 
@@ -82,7 +127,13 @@ export async function repl(cfg) {
       } else if (cmd === 'memory') {
         const m = fs.existsSync(P.memory) ? fs.readFileSync(P.memory, 'utf8').trim() : '';
         console.log(m || c.dim('  nothing remembered yet'));
-      } else if (cmd === 'model') console.log(`  ${cfg.model.name} ${c.dim('via ' + cfg.model.provider + ' at ' + cfg.model.baseUrl)}`);
+      } else if (cmd === 'model' || cmd === 'models') {
+        const arg = text.slice(1).trim().split(/\s+/).slice(1).join(' ');
+        if (await switchModel(cfg, arg)) {
+          agent.noTools = false; // the new model may handle tools
+          console.log(c.dim('  conversation kept, carry on'));
+        }
+      }
       else console.log(c.dim('  unknown command, try /help'));
       continue;
     }
