@@ -70,10 +70,20 @@ When it wants to run a command or write a file you see exactly what, and choose 
 | `tidewire skills [list\|add <folder>\|remove <name>]` | Manage skills |
 | `tidewire config [show\|path\|get\|set]` | Read or change settings |
 | `tidewire doctor` | Check that everything works |
+| `tidewire update` | Get the latest version |
 
 In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a reply.
 
 **Switch models mid-conversation** with `/model`: it lists your models (on OpenRouter, only the free ones, tool-capable first) and you pick a number. You can also type part of a name, like `/model qwen`. The conversation carries on with the new model, and the choice is saved for next time. The Telegram bot has `/model` too.
+
+## Updating
+
+Tidewire updates itself. When you open it and a newer version is on GitHub, it asks **Update now?** Say yes and it installs the update and drops you straight back into the chat. You can also run `tidewire update` any time.
+
+```sh
+tidewire config set autoUpdate always   # update without asking
+tidewire config set autoUpdate off      # never check
+```
 
 ## Telegram
 

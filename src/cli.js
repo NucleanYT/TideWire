@@ -11,6 +11,7 @@ import { repl, oneShot, switchModel } from './repl.js';
 import { listModels, chat } from './model.js';
 import { undo, skillList } from './tools.js';
 import { runBot, tg, newPairCode } from './telegram.js';
+import { VERSION, latestVersion, newer, runUpdate, maybeUpdate } from './update.js';
 
 const BIN = fileURLToPath(new URL('../bin/tidewire.js', import.meta.url));
 const PKG = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
@@ -30,6 +31,7 @@ ${c.bold('Usage')}
   tidewire skills [list|add <folder>|remove <name>]
   tidewire config [show|path|get <key>|set <key> <value>]
   tidewire doctor               check that everything works
+  tidewire update               get the latest version (it also offers updates when you open it)
   tidewire --version
 
 ${c.dim('Everything lives in ' + P.home)}`;
@@ -241,7 +243,10 @@ export async function main(argv) {
       let cfg;
       if (!config.exists() || !config.load().model.name) {
         cfg = await onboard();
-      } else cfg = config.load();
+      } else {
+        cfg = config.load();
+        if (await maybeUpdate(cfg.autoUpdate, argv)) return;
+      }
       return repl(cfg);
     }
     case 'run':
@@ -280,6 +285,23 @@ export async function main(argv) {
       return cmdConfig(args);
     case 'doctor':
       return cmdDoctor();
+    case 'update':
+    case 'upgrade': {
+      let latest = null;
+      try {
+        latest = await latestVersion();
+      } catch (e) {
+        console.log(c.warn(`couldn't check GitHub (${e.message}), updating anyway`));
+      }
+      if (latest && !newer(latest, VERSION) && !args.includes('--force')) {
+        return console.log(c.ok(`✓ already up to date (${VERSION})`) + c.dim('  · reinstall anyway: tidewire update --force'));
+      }
+      if (latest) console.log(`updating ${VERSION} → ${c.bold(latest)}`);
+      if (!(await runUpdate())) throw new Error('update failed (see above)');
+      console.log(c.ok(`✓ updated${latest ? ' to ' + latest : ''}`));
+      if (!config.exists() || config.load().autoUpdate !== 'always') console.log(c.dim('  tip: update without being asked next time:  tidewire config set autoUpdate always'));
+      return;
+    }
     case '__daemon': {
       const cfg = needConfig();
       process.on('exit', () => {
@@ -292,7 +314,7 @@ export async function main(argv) {
     case '-v':
     case '--version':
     case 'version':
-      return console.log(PKG.version);
+      return console.log(VERSION);
     case '-h':
     case '--help':
     case 'help':

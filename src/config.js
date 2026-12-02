@@ -4,6 +4,7 @@ import { P, ensureDirs } from './paths.js';
 
 export const DEFAULTS = {
   assistantName: 'Tidewire',
+  autoUpdate: 'ask', // "ask" when a new version is out, "always" update without asking, or "off"
   model: {
     provider: 'ollama', // "ollama" or "openai" (any OpenAI-compatible API: Groq, OpenRouter, OpenAI…)
     name: '',
