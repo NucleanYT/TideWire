@@ -6,18 +6,21 @@ import { execute, toolSchemas, skillList } from './tools.js';
 
 const MAX_STEPS = 10;
 
-function systemPrompt(cfg, noTools) {
+/** env lets the training-data generator build the prompt for another OS, folder or date. */
+export function systemPrompt(cfg, noTools, env = {}) {
   const name = cfg.assistantName || 'Tidewire';
-  let memory = '';
-  try {
-    memory = fs.readFileSync(P.memory, 'utf8').trim();
-  } catch {}
+  let memory = env.memory ?? '';
+  if (env.memory === undefined) {
+    try {
+      memory = fs.readFileSync(P.memory, 'utf8').trim();
+    } catch {}
+  }
   if (memory.length > 4000) memory = memory.slice(-4000);
-  const skills = skillList();
-  const osName = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
+  const skills = env.skills ?? skillList();
+  const osName = env.osName || { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
   const lines = [
-    `You are ${name}, a personal AI agent running locally on the user's own ${osName} computer (hostname ${os.hostname()}).`,
-    `Today is ${new Date().toDateString()}. Default working directory: ${resolveUserPath(cfg.workdir || '~')}.`,
+    `You are ${name}, a personal AI agent running locally on the user's own ${osName} computer (hostname ${env.hostname || os.hostname()}).`,
+    `Today is ${env.date || new Date().toDateString()}. Default working directory: ${env.workdir || resolveUserPath(cfg.workdir || '~')}.`,
     'Be concise, friendly and practical. Reply in the language the user writes in.',
   ];
   if (noTools) {

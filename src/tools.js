@@ -8,10 +8,10 @@ import { short } from './ui.js';
 const IS_WIN = process.platform === 'win32';
 const cap = (s, n) => (s.length > n ? s.slice(0, n) + `\n…[cut, ${s.length - n} more characters]` : s);
 
-export const TOOL_DEFS = [
+export const makeToolDefs = (win) => [
   {
     name: 'run_shell',
-    description: IS_WIN
+    description: win
       ? 'Run a PowerShell command on the user\'s Windows PC and return its output. Use for anything the computer can do: files, git, processes, system info.'
       : 'Run a shell command (sh) on the user\'s Linux/macOS computer and return its output. Use for anything the computer can do: files, git, processes, system info.',
     parameters: {
@@ -59,8 +59,10 @@ export const TOOL_DEFS = [
   },
 ];
 
-export const toolSchemas = () =>
-  TOOL_DEFS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+export const TOOL_DEFS = makeToolDefs(IS_WIN);
+
+export const toolSchemas = (defs = TOOL_DEFS) =>
+  defs.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
 
 export function summarize(name, a = {}) {
   switch (name) {
