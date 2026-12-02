@@ -1,12 +1,12 @@
 import * as config from './config.js';
-import { listModels } from './model.js';
+import { listModels, listModelsDetailed } from './model.js';
 import { P, resolveUserPath } from './paths.js';
 import { c, ask, choose, confirm } from './ui.js';
 import fs from 'node:fs';
 
 const PRESETS = [
   { label: 'Groq (fast, free tier)', baseUrl: 'https://api.groq.com/openai/v1', hint: 'https://console.groq.com/keys' },
-  { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', hint: 'https://openrouter.ai/keys' },
+  { label: 'OpenRouter (free models)', baseUrl: 'https://openrouter.ai/api/v1', hint: 'https://openrouter.ai/keys (free account, no card needed for free models)' },
   { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', hint: 'https://platform.openai.com/api-keys' },
   { label: 'Other OpenAI-compatible URL (LM Studio, vLLM…)', baseUrl: '', hint: '' },
 ];
@@ -18,7 +18,33 @@ const rank = (n) => {
   return i < 0 ? 99 : i;
 };
 
+async function pickOpenRouterFree(m) {
+  let all = [];
+  try {
+    all = await listModelsDetailed(m);
+  } catch (e) {
+    console.log(c.warn(`  couldn't list models: ${e.message}`));
+    return (await ask('  model name (free ones end in :free)')) || '';
+  }
+  const free = all.filter((x) => x.free);
+  if (!free.length) {
+    console.log(c.warn('  OpenRouter returned no free models right now.'));
+    return (await ask('  model name')) || '';
+  }
+  // tool-capable first (the agent needs tools to act), then the usual favourites
+  free.sort((a, b) => (b.tools === true) - (a.tools === true) || rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+  const shown = free.slice(0, 20);
+  const withTools = free.filter((x) => x.tools).length;
+  console.log(c.dim(`  ${free.length} free models, ${withTools} of them can use tools (run commands, edit files).`));
+  console.log(c.dim('  Free models have daily request limits on OpenRouter, and every tool step is one request.'));
+  const labels = shown.map((x) => x.id + (x.tools ? c.dim('  · can use tools') : c.dim('  · chat only')));
+  const i = await choose('  Which free model?', [...labels, c.dim('type a name myself')], 0);
+  if (i === shown.length) return (await ask('  model name')) || shown[0].id;
+  return shown[i].id;
+}
+
 async function pickModel(m) {
+  if (m.provider === 'openai' && /openrouter\.ai/i.test(m.baseUrl)) return pickOpenRouterFree(m);
   let models = [];
   try {
     models = await listModels(m);

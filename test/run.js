@@ -47,6 +47,20 @@ const server = http.createServer(async (req, res) => {
     }
     return res.end(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true }) + '\n');
   }
+  if (req.url === '/openrouter.ai/v1/models') {
+    return res.end(JSON.stringify({ data: [
+      { id: 'paid/big', pricing: { prompt: '0.000001', completion: '0.000002' }, supported_parameters: ['tools'] },
+      { id: 'free/chatty:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['temperature'] },
+      { id: 'free/agent:free', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools', 'temperature'] },
+    ] }));
+  }
+  if (req.url === '/openrouter.ai/v1/chat/completions') {
+    if (j.model === 'limit:free') { res.statusCode = 429; return res.end('{"error":{"message":"Rate limit exceeded: free-models-per-day"}}'); }
+    if (j.model === 'paid/big') { res.statusCode = 402; return res.end('{"error":{"message":"Insufficient credits"}}'); }
+    if (j.model === 'free/chatty:free' && j.tools) { res.statusCode = 404; return res.end('{"error":{"message":"No endpoints found that support tool use. To learn more about provider routing, visit: https://openrouter.ai/docs"}}'); }
+    if (req.headers['x-title'] !== 'Tidewire') { res.statusCode = 400; return res.end('missing x-title'); }
+    req.url = '/v1/chat/completions';
+  }
   if (req.url === '/v1/chat/completions') {
     // check tool message format
     for (const m of j.messages) if (m.role === 'tool' && !m.tool_call_id) { res.statusCode = 400; return res.end('missing tool_call_id'); }
@@ -102,7 +116,7 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.0', r.out);
+check('version', r.out.trim() === '0.1.1', r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });
@@ -189,6 +203,35 @@ fs.writeFileSync(path.join(sk, 'README.md'), '# Invoice parser\nReads PDF invoic
 r = await cli(['skills', 'add', sk]);
 r = await cli(['skills', 'list']);
 check('skills add + list', r.out.includes('Invoice parser'), r.out);
+
+// OpenRouter: onboarding shows only free models, tool-capable first
+const OR = `http://127.0.0.1:${PORT}/openrouter.ai/v1`;
+fs.rmSync(path.join(HOME, 'config.json'), { force: true });
+r = await cli(['onboard'], [
+  ['pick a number', '2'],          // cloud API
+  ['pick a number', '4'],          // other URL
+  ['base URL', OR],
+  ['API key', 'sk-test'],
+  ['Which free model?', ''],
+  ['pick a number', '1'],
+  ['called?', ''],
+  ['works in', WORK],
+  ['without asking', ''],
+  ['Telegram now?', 'n'],
+]);
+let cfg2 = JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8'));
+check('openrouter onboard: free + tools model first', cfg2.model.name === 'free/agent:free' && !r.out.includes('paid/big') && r.out.includes('chat only'), r.out);
+r = await cli(['run', 'list my files']);
+check('openrouter free model: tool round-trip', r.out.includes('list_dir') && r.out.includes('Done. Result:'), r.out);
+writeCfg({ ...cfg2.model, name: 'limit:free' });
+r = await cli(['run', 'hello']);
+check('openrouter 429: friendly limit message', r.code === 1 && r.out.includes('Free-model limit reached'), r.out);
+writeCfg({ ...cfg2.model, name: 'paid/big' });
+r = await cli(['run', 'hello']);
+check('openrouter 402: tells you to pick a free model', r.code === 1 && r.out.includes(':free'), r.out);
+writeCfg({ ...cfg2.model, name: 'free/chatty:free' });
+r = await cli(['run', 'list my files']);
+check('openrouter model without tools: falls back to chat', r.out.includes("can't use tools") && r.out.includes('plain reply'), r.out);
 
 // start without telegram token
 writeCfg(ollama);

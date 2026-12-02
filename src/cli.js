@@ -199,7 +199,10 @@ async function cmdDoctor() {
   try {
     const models = await listModels(cfg.model);
     ok(`${cfg.model.provider} reachable at ${cfg.model.baseUrl}`);
-    if (models.includes(cfg.model.name) || models.some((m) => m === cfg.model.name + ':latest')) ok(`model ${cfg.model.name} available`);
+    if (models.includes(cfg.model.name) || models.some((m) => m === cfg.model.name + ':latest')) {
+      ok(`model ${cfg.model.name} available`);
+      if (/:free$/.test(cfg.model.name)) console.log(c.dim('  free model: limited requests per day, and every tool step counts as one'));
+    }
     else no(`model ${cfg.model.name} not found`, cfg.model.provider === 'ollama' ? `ollama pull ${cfg.model.name}` : 'pick another with: tidewire onboard');
   } catch (e) {
     no(`can't reach ${cfg.model.provider} at ${cfg.model.baseUrl} (${e.message})`, cfg.model.provider === 'ollama' ? 'open the Ollama app or run "ollama serve"' : 'check the URL and API key');

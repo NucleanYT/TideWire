@@ -37,6 +37,8 @@ tidewire onboard   # pick a model, a name, a folder and (optionally) Telegram
 tidewire           # start chatting
 ```
 
+**Free cloud option:** pick OpenRouter during `tidewire onboard` and it lists only the free models (names ending in `:free`), with the ones that can use tools first. You need a free OpenRouter account and key, no card. Free models have a daily request limit, and every step of a task (each command it runs) counts as one request.
+
 For local models, install [Ollama](https://ollama.com/download) and pull one that can use tools:
 
 ```sh
