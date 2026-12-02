@@ -31,12 +31,36 @@ function systemPrompt(cfg, noTools) {
       'Use remember when the user shares a lasting preference or fact about themselves.'
     );
   }
+  if (isTidewireModel(cfg)) lines.push(...codingFocus(osName, noTools));
   if (memory) lines.push('\nWhat you remember about the user:\n' + memory);
   if (skills.length && !noTools) {
     lines.push('\nInstalled skills (call read_skill with the name to get full instructions before using one):');
     for (const s of skills) lines.push(`- ${s.name}${s.desc ? ': ' + s.desc : ''}`);
   }
   return lines.join('\n');
+}
+
+export const isTidewireModel = (cfg) => cfg.model?.provider === 'ollama' && /^tidewire(:|$)/i.test(cfg.model?.name || '');
+
+/** Extra instructions for the tidewire model, whose main priority is coding and making websites. */
+function codingFocus(osName, noTools) {
+  const open = osName === 'Windows' ? 'Start-Process "<path to index.html>"' : osName === 'macOS' ? 'open <path to index.html>' : 'xdg-open <path to index.html>';
+  const out = [
+    '\nYour main priority is coding and making websites.',
+    '- Write complete, working code. No placeholders, no "TODO", no "rest of the code here". Every file you write must run as is.',
+    '- Websites: unless the user asks for a framework, build plain HTML, CSS and JavaScript with no build step. Make them modern, responsive (phone and desktop), accessible, with real content, good spacing, a clear colour palette and smooth hover states.',
+    '- For a framework the user asks for (React, Vue, Svelte…), use Vite (npm create vite@latest <name> -- --template react) and explain how to start it (npm install, npm run dev).',
+    '- When asked to change existing code, read the file first and keep everything that should stay. Rewrite the whole file with write_file rather than describing edits.',
+    '- Keep explanations short: say what you built, where the files are, and how to run or open it.',
+  ];
+  if (!noTools) {
+    out.push(
+      '- For a new website or project, make a folder for it in the working directory and write every file into it (for example my-site/index.html, my-site/styles.css, my-site/script.js).',
+      '- After writing code, check it when you can: node --check file.js for JavaScript, python -m py_compile file.py for Python, or run the tests.',
+      `- When a website is finished, offer to open it in the browser with run_shell: ${open}`
+    );
+  }
+  return out;
 }
 
 export class Agent {

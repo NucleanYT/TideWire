@@ -79,7 +79,11 @@ In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a rep
 
 ## The Tidewire model
 
-Tidewire has its own model for Ollama, called `tidewire`. It's an open model (Qwen 2.5, which is good at using tools) packaged with Tidewire's personality and settings tuned for agent work. The biggest one is a much larger context window, since Ollama's default is small and cuts long tasks off. To install it, type this in the chat:
+Tidewire has its own model for Ollama, called `tidewire`, and its **main priority is coding and making websites**. It's built on Qwen 2.5 Coder (an open coding model that can use tools), packaged with Tidewire's personality and settings tuned for agent work, including a much larger context window than Ollama's default.
+
+When Tidewire runs on it, it works like a developer: it writes complete files with no placeholders, builds websites as their own project folder (plain HTML/CSS/JS unless you ask for React or another framework through Vite), checks its code, and offers to open the finished site in your browser.
+
+To install it, type this in the chat:
 
 ```
 /install-tidewire-model
@@ -89,9 +93,11 @@ or run `tidewire install-model [small|standard|large]`. It checks your graphics 
 
 | Size | Based on | Download | Good for |
 | --- | --- | --- | --- |
-| small | qwen2.5:3b | ~1.9 GB | most PCs, fast |
-| standard | qwen2.5:7b | ~4.7 GB | 8 GB+ graphics cards |
-| large | qwen2.5:14b | ~9 GB | 12 GB+ graphics cards |
+| small | qwen2.5-coder:3b | ~1.9 GB | most PCs, fast |
+| standard | qwen2.5-coder:7b | ~4.7 GB | 8 GB+ graphics cards |
+| large | qwen2.5-coder:14b | ~9 GB | 12 GB+ graphics cards |
+
+Already installed an older `tidewire` model? Run `/install-tidewire-model` again to rebuild it on the coder base.
 
 ## Updating
 

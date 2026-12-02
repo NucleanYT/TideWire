@@ -18,6 +18,7 @@ function decide(messages, hasTools, model) {
   if (last.role === 'tool') return { content: 'Done. Result: ' + String(last.content).split('\n')[0].slice(0, 60) };
   const u = String(last.content).toLowerCase();
   if (u.includes('which model')) return { content: 'model=' + model };
+  if (u.includes('your focus')) return { content: /main priority is coding and making websites/.test(messages[0].content) ? 'focus=coding' : 'focus=general' };
   if (!hasTools) return { content: 'plain reply (no tools)' };
   if (u.includes('list')) return { call: { name: 'list_dir', args: { path: '.' } } };
   if (u.includes('write')) return { call: { name: 'write_file', args: { path: 'notes.txt', content: 'new notes\n' } } };
@@ -117,7 +118,7 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.4', r.out);
+check('version', r.out.trim() === '0.1.5', r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });
@@ -187,6 +188,14 @@ check('tidewire model <name> saves to config', JSON.parse(fs.readFileSync(path.j
 r = await cli(['run', 'which model']);
 check('next run uses the switched model', r.out.includes('model=notools'), r.out);
 await cli(['model', 'qwen2.5:7b']);
+
+// the tidewire model gets the coding + website focus, other models don't
+r = await cli(['run', 'what is your focus']);
+check('other models: no coding focus', r.out.includes('focus=general'), r.out);
+writeCfg({ ...ollama, name: 'tidewire' });
+r = await cli(['run', 'what is your focus']);
+check('tidewire model: coding and websites first', r.out.includes('focus=coding'), r.out);
+writeCfg(ollama);
 
 // permission deny via config
 r = await cli(['config', 'set', 'permissions.run_shell', 'deny']);

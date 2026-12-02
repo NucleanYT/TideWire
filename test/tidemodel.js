@@ -48,8 +48,8 @@ try {
   fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'openai', name: 'x:free', baseUrl: U + '/v1', apiKey: 'sk-keep' } }));
   let r = await cli([], [['›', '/install-tidewire-model'], ['pick a number', '1'], ['Switch Tidewire', 'y'], ['carry on', 'hi'], ['model=', '/exit']], { TIDEWIRE_NO_UPDATE_CHECK: '1', TIDEWIRE_OLLAMA_URL: U });
   let cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-  check('chat: /install-tidewire-model pulls the base model with progress', pulled.includes('qwen2.5:3b') && r.out.includes('100%'), r.out);
-  check('builds "tidewire" from the base with persona + settings', created[0]?.model === 'tidewire' && created[0]?.from === 'qwen2.5:3b' && created[0]?.parameters?.num_ctx === 16384 && /You are Tidewire/.test(created[0]?.system), JSON.stringify(created[0]));
+  check('chat: /install-tidewire-model pulls the base model with progress', pulled.includes('qwen2.5-coder:3b') && r.out.includes('100%'), r.out);
+  check('builds "tidewire" from the base with persona + settings', created[0]?.model === 'tidewire' && created[0]?.from === 'qwen2.5-coder:3b' && created[0]?.parameters?.num_ctx === 16384 && /You are Tidewire/.test(created[0]?.system) && /websites/.test(created[0]?.system), JSON.stringify(created[0]));
   check('switches to it, keeps the API key, chat continues on it', cfg.model.provider === 'ollama' && cfg.model.name === 'tidewire' && cfg.model.baseUrl === U && cfg.model.apiKey === 'sk-keep' && r.out.includes('model=tidewire'), r.out + JSON.stringify(cfg));
 } catch (e) { failed++; console.log(e.message); }
 try {
@@ -58,7 +58,7 @@ try {
   fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: U } }));
   const r = await cli(['install-model', 'large'], [['Switch Tidewire', 'y']]);
   const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-  check('older Ollama: builds from a Modelfile', /FROM qwen2\.5:14b/.test(created[0]?.modelfile || '') && /PARAMETER num_ctx 8192/.test(created[0]?.modelfile) && cfg.model.name === 'tidewire', r.out + JSON.stringify(created));
+  check('older Ollama: builds from a Modelfile', /FROM qwen2\.5-coder:14b/.test(created[0]?.modelfile || '') && /PARAMETER num_ctx 8192/.test(created[0]?.modelfile) && cfg.model.name === 'tidewire', r.out + JSON.stringify(created));
 } catch (e) { failed++; console.log(e.message); }
 try {
   fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'ollama', name: 'm', baseUrl: 'http://127.0.0.1:1' } }));

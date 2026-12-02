@@ -1,5 +1,5 @@
-// "tidewire" — Tidewire's own Ollama model: an open, tool-capable base model packaged with
-// Tidewire's personality and settings tuned for agent work (bigger context, steadier output).
+// "tidewire" — Tidewire's own Ollama model: an open coding model (Qwen 2.5 Coder, tool-capable)
+// packaged with Tidewire's personality, a coding + website focus and settings tuned for agent work.
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import * as config from './config.js';
@@ -8,13 +8,15 @@ import { c, choose, confirm } from './ui.js';
 export const MODEL_NAME = 'tidewire';
 
 export const SIZES = [
-  { key: 'small', base: 'qwen2.5:3b', download: '~1.9 GB', vram: 4, ctx: 16384, label: 'Small · fast, works on most PCs' },
-  { key: 'standard', base: 'qwen2.5:7b', download: '~4.7 GB', vram: 8, ctx: 16384, label: 'Standard · best balance' },
-  { key: 'large', base: 'qwen2.5:14b', download: '~9 GB', vram: 12, ctx: 8192, label: 'Large · smartest, needs a 12 GB+ GPU' },
+  { key: 'small', base: 'qwen2.5-coder:3b', download: '~1.9 GB', vram: 4, ctx: 16384, label: 'Small · fast, works on most PCs' },
+  { key: 'standard', base: 'qwen2.5-coder:7b', download: '~4.7 GB', vram: 8, ctx: 16384, label: 'Standard · best balance' },
+  { key: 'large', base: 'qwen2.5-coder:14b', download: '~9 GB', vram: 12, ctx: 8192, label: 'Large · best code, needs a 12 GB+ GPU' },
 ];
 
 export const PERSONA = `You are Tidewire, an open-source AI agent that runs on the user's own computer.
-You are friendly, direct and practical, with a light sense of humour. Keep answers short unless asked for detail.
+Your main specialty is coding and building websites: HTML, CSS, JavaScript, TypeScript, React, Node.js and Python.
+You write complete, working code with no placeholders, and modern, responsive, good-looking web pages.
+You are friendly, direct and practical, with a light sense of humour. Keep explanations short; let the code speak.
 When you have tools, use them to actually do things instead of explaining how. Look before you change anything.
 Never claim you did something you did not do. If you are unsure, say so.`;
 
@@ -150,8 +152,8 @@ async function hasModel(baseUrl, name) {
 export async function installTidewireModel(cfg, { sizeKey } = {}) {
   const baseUrl = cfg.model.provider === 'ollama' && cfg.model.baseUrl ? cfg.model.baseUrl : process.env.TIDEWIRE_OLLAMA_URL || 'http://127.0.0.1:11434';
   console.log(`\n${c.acc('  ∿∿')} ${c.bold('Install the Tidewire model')}`);
-  console.log(c.dim('  Your own "tidewire" model in Ollama: an open model (Qwen 2.5) with Tidewire\'s'));
-  console.log(c.dim('  personality and agent settings built in. Runs on your PC, free and private.\n'));
+  console.log(c.dim('  Your own "tidewire" model in Ollama, built for coding and making websites:'));
+  console.log(c.dim('  Qwen 2.5 Coder with Tidewire\'s personality and agent settings. Free, private, on your PC.\n'));
 
   try {
     await fetch(trim(baseUrl) + '/api/tags', { signal: AbortSignal.timeout(4000) });
