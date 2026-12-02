@@ -1,0 +1,125 @@
+# ∿∿ Tidewire
+
+An open-source AI agent that runs on your own computer. Chat with it in the terminal or from your phone on Telegram, and it actually does things: runs commands, reads and writes files, fetches web pages and remembers what you tell it. It **asks before anything risky**, and every action goes into a log you can read and undo from.
+
+- Runs on **Windows, Linux and macOS** (Node.js 20+), no other dependencies
+- Uses **Ollama** for free, private local models, or any **OpenAI-compatible API** (Groq, OpenRouter, OpenAI, LM Studio)
+- **Telegram** bot with Allow/Deny buttons for risky actions, private to you via a pairing code
+- Long-term **memory** as a plain markdown file you can edit
+- **Skills**: teach it something new with a folder and a README
+
+## Install
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.ps1 | iex
+```
+
+**Linux / macOS**:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.sh | sh
+```
+
+**Or with npm directly**, anywhere:
+
+```sh
+npm install -g https://codeload.github.com/NucleanYT/tidewire/tar.gz/refs/heads/main
+```
+
+Then:
+
+```sh
+tidewire onboard   # pick a model, a name, a folder and (optionally) Telegram
+tidewire           # start chatting
+```
+
+For local models, install [Ollama](https://ollama.com/download) and pull one that can use tools:
+
+```sh
+ollama pull qwen2.5:7b      # good all-rounder, fits an 8–12 GB GPU
+```
+
+## What you can ask
+
+> what's taking up space in my Downloads folder?
+> make a folder called roblox-scripts and put a README in it
+> fetch https://example.com and summarise it
+> remember that I prefer short answers
+
+When it wants to run a command or write a file you see exactly what, and choose allow or deny.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `tidewire` | Chat in the terminal (runs setup the first time) |
+| `tidewire run "<task>"` | Do one task and exit |
+| `tidewire onboard` | Set up the model, name, folder and Telegram |
+| `tidewire start` / `stop` / `status` | Run in the background for Telegram |
+| `tidewire start --foreground` | Same, but in this terminal |
+| `tidewire logs [-f] [-n 20]` | The action log; `-f` follows it live |
+| `tidewire undo <id>` | Revert a file write from the log |
+| `tidewire memory [show\|edit\|clear]` | Long-term memory |
+| `tidewire skills [list\|add <folder>\|remove <name>]` | Manage skills |
+| `tidewire config [show\|path\|get\|set]` | Read or change settings |
+| `tidewire doctor` | Check that everything works |
+
+In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a reply.
+
+## Telegram
+
+1. In Telegram, message **@BotFather**, send `/newbot` and copy the token.
+2. Run `tidewire onboard` and paste the token when asked.
+3. Run `tidewire start`. It prints a 6-digit code; send it to your bot. From then on the bot only answers you.
+
+The bot asks with **Allow / Deny** buttons before running commands or writing files.
+
+## Permissions
+
+Each tool is `ask`, `allow` or `deny` in the config:
+
+```sh
+tidewire config set permissions.run_shell ask      # default
+tidewire config set permissions.web_fetch deny
+```
+
+| Tool | Default |
+| --- | --- |
+| `run_shell` (PowerShell on Windows, bash elsewhere) | ask |
+| `write_file` (backed up, undoable) | ask |
+| `read_file`, `list_dir`, `web_fetch`, `remember`, `read_skill` | allow |
+
+## Files
+
+Everything lives in `~/.tidewire` (`C:\Users\<you>\.tidewire` on Windows):
+
+```
+config.json        settings (your API key and bot token are stored here)
+memory.md          what it remembers, one fact per line
+logs/actions.jsonl every action, one JSON line each
+backups/           previous versions of files it wrote, for undo
+skills/<name>/     installed skills (a README.md each)
+```
+
+## Skills
+
+A skill is a folder with a `README.md` of instructions, for example:
+
+```
+invoice-helper/
+  README.md   ← "# Invoice helper — read PDFs in ~/Invoices and total them…"
+```
+
+`tidewire skills add ./invoice-helper` installs it. The agent sees each skill's title and reads the full README when it needs it.
+
+## Development
+
+```sh
+git clone https://github.com/NucleanYT/tidewire && cd tidewire
+npm link        # use your checkout as the global "tidewire"
+npm test        # end-to-end tests against a fake model and a fake Telegram
+```
+
+MIT licensed.

@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import { P, resolveUserPath } from './paths.js';
+import { chat, NoToolsError } from './model.js';
+import { execute, toolSchemas, skillList } from './tools.js';
+
+const MAX_STEPS = 10;
+
+function systemPrompt(cfg, noTools) {
+  const name = cfg.assistantName || 'Tidewire';
+  let memory = '';
+  try {
+    memory = fs.readFileSync(P.memory, 'utf8').trim();
+  } catch {}
+  if (memory.length > 4000) memory = memory.slice(-4000);
+  const skills = skillList();
+  const osName = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
+  const lines = [
+    `You are ${name}, a personal AI agent running locally on the user's own ${osName} computer (hostname ${os.hostname()}).`,
+    `Today is ${new Date().toDateString()}. Default working directory: ${resolveUserPath(cfg.workdir || '~')}.`,
+    'Be concise, friendly and practical. Reply in the language the user writes in.',
+  ];
+  if (noTools) {
+    lines.push('This model cannot use tools, so you can only chat. If the user asks you to act on the computer, tell them which commands to run themselves.');
+  } else {
+    lines.push(
+      'You can actually do things with your tools: run shell commands, read and write files, list folders, fetch web pages, save memories and read skills.',
+      'When the user asks for something you can do with a tool, do it instead of explaining how. Look before you change things (list or read first).',
+      'Risky tools are approved by the user automatically before they run, so just call them; if a call is denied, accept it and ask what they want instead.',
+      'After acting, say briefly what you did and what happened. Never claim you did something you did not do.',
+      'Use remember when the user shares a lasting preference or fact about themselves.'
+    );
+  }
+  if (memory) lines.push('\nWhat you remember about the user:\n' + memory);
+  if (skills.length && !noTools) {
+    lines.push('\nInstalled skills (call read_skill with the name to get full instructions before using one):');
+    for (const s of skills) lines.push(`- ${s.name}${s.desc ? ': ' + s.desc : ''}`);
+  }
+  return lines.join('\n');
+}
+
+export class Agent {
+  /**
+   * opts: { channel, approve(tool, summary, args), onText(chunk), onTool(name, summary), onToolResult(name, output) }
+   */
+  constructor(cfg, opts) {
+    this.cfg = cfg;
+    this.opts = opts;
+    this.noTools = false;
+    this.history = [];
+  }
+
+  reset() {
+    this.history = [];
+  }
+
+  async run(userText, signal) {
+    this.history.push({ role: 'user', content: userText });
+    // keep context small enough for local models
+    if (this.history.length > 40) this.history = this.history.slice(-40);
+    while (this.history.length && this.history[0].role !== 'user') this.history.shift();
+
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const messages = [{ role: 'system', content: systemPrompt(this.cfg, this.noTools) }, ...this.history];
+      let res;
+      try {
+        res = await chat(this.cfg.model, messages, this.noTools ? null : toolSchemas(), { onText: this.opts.onText, signal });
+      } catch (e) {
+        if (e instanceof NoToolsError && !this.noTools) {
+          this.noTools = true;
+          this.opts.onNotice?.(`${this.cfg.model.name} can't use tools, so I can chat but not act. For a model that can, try: ollama pull qwen2.5:7b`);
+          step--;
+          continue;
+        }
+        throw e;
+      }
+      this.history.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
+      if (!res.toolCalls.length) return res.content;
+
+      for (const call of res.toolCalls) {
+        if (signal?.aborted) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
+        this.opts.onTool?.(call.name, call.args);
+        const { output } = await execute(call.name, call.args, {
+          cfg: this.cfg,
+          channel: this.opts.channel,
+          approve: this.opts.approve,
+          signal,
+        });
+        this.opts.onToolResult?.(call.name, output);
+        this.history.push({ role: 'tool', id: call.id, name: call.name, content: output });
+      }
+    }
+    return '(stopped after ' + MAX_STEPS + ' tool steps — say "continue" if you want me to keep going)';
+  }
+}

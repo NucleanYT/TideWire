@@ -1,0 +1,207 @@
+// End-to-end tests against a fake model server. Run: npm test
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const BIN = fileURLToPath(new URL('../bin/tidewire.js', import.meta.url));
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-home-'));
+const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-work-'));
+fs.writeFileSync(path.join(WORK, 'notes.txt'), 'old notes\n');
+
+// ---- fake model: decides by the last message ----
+function decide(messages, hasTools, model) {
+  if (model === 'notools' && hasTools) return { error: 'registry.ollama.ai/library/notools does not support tools' };
+  const last = messages.at(-1);
+  if (last.role === 'tool') return { content: 'Done. Result: ' + String(last.content).split('\n')[0].slice(0, 60) };
+  const u = String(last.content).toLowerCase();
+  if (!hasTools) return { content: 'plain reply (no tools)' };
+  if (u.includes('list')) return { call: { name: 'list_dir', args: { path: '.' } } };
+  if (u.includes('write')) return { call: { name: 'write_file', args: { path: 'notes.txt', content: 'new notes\n' } } };
+  if (u.includes('shell')) return { call: { name: 'run_shell', args: { command: 'echo hello-from-shell' } } };
+  if (u.includes('remember')) return { call: { name: 'remember', args: { fact: 'likes Roblox scripting' } } };
+  if (u.includes('think')) return { content: '<think>secret reasoning</think>visible answer' };
+  return { content: 'hi there' };
+}
+
+const server = http.createServer(async (req, res) => {
+  let body = '';
+  for await (const ch of req) body += ch;
+  const j = body ? JSON.parse(body) : {};
+  if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'qwen2.5:7b' }, { name: 'notools' }] }));
+  if (req.url === '/v1/models') {
+    if (req.headers.authorization !== 'Bearer sk-test') { res.statusCode = 401; return res.end('{"error":"bad key"}'); }
+    return res.end(JSON.stringify({ data: [{ id: 'llama-3.3-70b' }] }));
+  }
+  if (req.url === '/api/chat') {
+    const d = decide(j.messages, !!j.tools, j.model);
+    if (d.error) { res.statusCode = 400; return res.end(JSON.stringify({ error: d.error })); }
+    res.setHeader('content-type', 'application/x-ndjson');
+    if (d.call) {
+      res.write(JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{ function: { name: d.call.name, arguments: d.call.args } }] }, done: false }) + '\n');
+    } else {
+      // stream in small pieces, splitting tags across chunks on purpose
+      for (const part of d.content.match(/.{1,4}/gs)) res.write(JSON.stringify({ message: { role: 'assistant', content: part }, done: false }) + '\n');
+    }
+    return res.end(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true }) + '\n');
+  }
+  if (req.url === '/v1/chat/completions') {
+    // check tool message format
+    for (const m of j.messages) if (m.role === 'tool' && !m.tool_call_id) { res.statusCode = 400; return res.end('missing tool_call_id'); }
+    const d = decide(j.messages, !!j.tools, j.model);
+    const msg = d.call
+      ? { role: 'assistant', content: null, tool_calls: [{ id: 'call_x', type: 'function', function: { name: d.call.name, arguments: JSON.stringify(d.call.args) } }] }
+      : { role: 'assistant', content: d.content };
+    return res.end(JSON.stringify({ choices: [{ message: msg }] }));
+  }
+  res.statusCode = 404;
+  res.end('nope');
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const PORT = server.address().port;
+
+function writeCfg(model) {
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ model, workdir: WORK }, null, 2));
+}
+
+/** Run the CLI; `script` is [[waitForText, lineToSend], …]. */
+function cli(args, script = [], timeout = 15000) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [BIN, ...args], { env: { ...process.env, TIDEWIRE_HOME: HOME, NO_COLOR: '1' } });
+    let out = '';
+    let step = 0;
+    const timer = setTimeout(() => { p.kill(); reject(new Error(`timeout in "${args.join(' ')}"\n--- output ---\n${out}`)); }, timeout);
+    const pump = () => {
+      while (step < script.length && out.includes(script[step][0], script[step].from || 0)) {
+        const [, line] = script[step];
+        script[step + 1] && (script[step + 1].from = out.length);
+        if (line === null) p.stdin.end(); else p.stdin.write(line + '\n');
+        step++;
+      }
+    };
+    p.stdout.on('data', (d) => { out += d; pump(); });
+    p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
+    pump();
+  });
+}
+
+let failed = 0;
+const check = (name, cond, out) => {
+  if (cond) console.log('  ✓ ' + name);
+  else { failed++; console.log('  ✗ ' + name + '\n' + (out || '').split('\n').map((l) => '      | ' + l).join('\n')); }
+};
+
+console.log('tidewire tests');
+const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.0.1:${PORT}` };
+
+// help + version
+let r = await cli(['--help']);
+check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
+r = await cli(['--version']);
+check('version', r.out.trim() === '0.1.0', r.out);
+
+// onboard (fully scripted)
+fs.rmSync(path.join(HOME, 'config.json'), { force: true });
+r = await cli(['onboard'], [
+  ['pick a number', '1'],                          // ollama (default URL is not running here)
+  ['Ollama URL', ollama.baseUrl],
+  ['Which model?', ''],
+  ['pick a number', '1'],                          // first = qwen2.5 (good with tools)
+  ['called?', 'Saturn'],
+  ['works in', WORK],
+  ['without asking', ''],
+  ['Telegram now?', 'n'],
+]);
+const saved = JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8'));
+check('onboard writes config', r.code === 0 && saved.model.name === 'qwen2.5:7b' && saved.assistantName === 'Saturn' && saved.model.baseUrl === ollama.baseUrl && saved.permissions.run_shell === 'ask', r.out + JSON.stringify(saved));
+writeCfg(ollama);
+
+// one-shot chat
+r = await cli(['run', 'hello']);
+check('run: plain reply', r.code === 0 && r.out.includes('hi there'), r.out);
+r = await cli(['run', 'think about it']);
+check('run: <think> hidden', r.out.includes('visible answer') && !r.out.includes('secret'), r.out);
+
+// tool, auto-allowed
+r = await cli(['run', 'list my files']);
+check('list_dir runs without asking', r.out.includes('list_dir') && r.out.includes('Done. Result:'), r.out);
+
+// tool needing approval: deny then allow
+r = await cli(['run', 'write the file'], [['allow?', 'n']]);
+check('write_file denied leaves file alone', fs.readFileSync(path.join(WORK, 'notes.txt'), 'utf8') === 'old notes\n', r.out);
+r = await cli(['run', 'write the file'], [['allow?', 'y']]);
+check('write_file allowed writes file', fs.readFileSync(path.join(WORK, 'notes.txt'), 'utf8') === 'new notes\n', r.out);
+
+// shell
+r = await cli(['run', 'shell please'], [['allow?', 'y']]);
+check('run_shell executes', r.out.includes('hello-from-shell'), r.out);
+
+// memory
+r = await cli(['run', 'remember this']);
+check('remember saves memory', fs.readFileSync(path.join(HOME, 'memory.md'), 'utf8').includes('likes Roblox scripting'), r.out);
+r = await cli(['memory', 'show']);
+check('memory show', r.out.includes('likes Roblox scripting'), r.out);
+
+// logs + undo
+r = await cli(['logs', '-n', '50']);
+check('logs list actions', r.out.includes('write_file') && r.out.includes('run_shell') && r.out.includes('denied'), r.out);
+const entries = fs.readFileSync(path.join(HOME, 'logs', 'actions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const w = entries.find((e) => e.tool === 'write_file' && e.status === 'done');
+r = await cli(['undo', w.id]);
+check('undo restores file', fs.readFileSync(path.join(WORK, 'notes.txt'), 'utf8') === 'old notes\n', r.out);
+r = await cli(['undo', w.id]);
+check('undo twice fails cleanly', r.code === 1 && r.out.includes('gone'), r.out);
+
+// interactive REPL with slash commands
+r = await cli([], [['›', '/help'], ['/exit', 'hello'], ['hi there', '/memory'], ['Roblox', '/exit']]);
+check('repl: chat + slash commands', r.code === 0 && r.out.includes('hi there') && r.out.includes('/clear'), r.out);
+
+// permission deny via config
+r = await cli(['config', 'set', 'permissions.run_shell', 'deny']);
+r = await cli(['run', 'shell please']);
+check('config deny blocks tool', !r.out.includes('[exit code') && r.out.includes("config blocks run_shell"), r.out);
+r = await cli(['config', 'get', 'permissions.run_shell']);
+check('config get', r.out.includes('deny'), r.out);
+await cli(['config', 'set', 'permissions.run_shell', 'ask']);
+
+// model without tools falls back to chat
+writeCfg({ ...ollama, name: 'notools' });
+r = await cli(['run', 'list my files']);
+check('no-tools model falls back', r.out.includes("can't use tools") && r.out.includes('plain reply'), r.out);
+
+// OpenAI-compatible provider with tools
+writeCfg({ provider: 'openai', name: 'llama-3.3-70b', baseUrl: `http://127.0.0.1:${PORT}/v1`, apiKey: 'sk-test' });
+r = await cli(['run', 'list my files']);
+check('openai provider: tool round-trip', r.out.includes('list_dir') && r.out.includes('Done. Result:'), r.out);
+r = await cli(['doctor']);
+check('doctor passes on openai', r.out.includes('all good'), r.out);
+writeCfg({ provider: 'openai', name: 'llama-3.3-70b', baseUrl: `http://127.0.0.1:${PORT}/v1`, apiKey: 'wrong' });
+r = await cli(['doctor']);
+check('doctor reports bad key', r.out.includes('problem'), r.out);
+
+// skills
+const sk = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-skill-'));
+fs.writeFileSync(path.join(sk, 'README.md'), '# Invoice parser\nReads PDF invoices and totals them.\n');
+r = await cli(['skills', 'add', sk]);
+r = await cli(['skills', 'list']);
+check('skills add + list', r.out.includes('Invoice parser'), r.out);
+
+// start without telegram token
+writeCfg(ollama);
+r = await cli(['start']);
+check('start explains missing token', r.code === 1 && r.out.includes('Telegram bot token'), r.out);
+r = await cli(['status']);
+check('status', r.out.includes('not running'), r.out);
+
+// unreachable ollama gives a helpful error
+writeCfg({ ...ollama, baseUrl: 'http://127.0.0.1:1' });
+r = await cli(['run', 'hello']);
+check('unreachable Ollama: helpful message', r.code === 1 && r.out.includes('Is it running'), r.out);
+
+server.close();
+console.log(failed ? `\n${failed} failed` : '\nall passed');
+process.exit(failed ? 1 : 0);
