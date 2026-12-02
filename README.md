@@ -16,6 +16,8 @@ An open-source AI agent that runs on your own computer. Chat with it in the term
 irm https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.ps1 | iex
 ```
 
+If you see "running scripts is disabled", that's fine: the installer makes the `tidewire` command work anyway.
+
 **Linux / macOS**:
 
 ```sh
