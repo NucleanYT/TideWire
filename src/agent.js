@@ -3,8 +3,10 @@ import os from 'node:os';
 import { P, resolveUserPath } from './paths.js';
 import { chat, NoToolsError } from './model.js';
 import { execute, toolSchemas, skillList } from './tools.js';
+import { checkSite, siteFolders } from './check.js';
 
-const MAX_STEPS = 10;
+const MAX_STEPS = 16;
+const MAX_CHECK_ROUNDS = 2;
 
 /** env lets the training-data generator build the prompt for another OS, folder or date. */
 export function systemPrompt(cfg, noTools, env = {}) {
@@ -34,7 +36,7 @@ export function systemPrompt(cfg, noTools, env = {}) {
       'Use remember when the user shares a lasting preference or fact about themselves.'
     );
   }
-  if (isTidewireModel(cfg)) lines.push(...codingFocus(osName, noTools));
+  if (cfg.focus !== 'general') lines.push(...codingFocus(osName, noTools));
   if (memory) lines.push('\nWhat you remember about the user:\n' + memory);
   if (skills.length && !noTools) {
     lines.push('\nInstalled skills (call read_skill with the name to get full instructions before using one):');
@@ -54,12 +56,17 @@ function codingFocus(osName, noTools) {
     '- Websites: unless the user asks for a framework, build plain HTML, CSS and JavaScript with no build step. Make them modern, responsive (phone and desktop), accessible, with real content, good spacing, a clear colour palette and smooth hover states.',
     '- For a framework the user asks for (React, Vue, Svelte…), use Vite (npm create vite@latest <name> -- --template react) and explain how to start it (npm install, npm run dev).',
     '- When asked to change existing code, read the file first and keep everything that should stay. Rewrite the whole file with write_file rather than describing edits.',
+    '- Use only the facts the user gives you. Never invent commands, package names, features, prices, people or links.',
+    '- Follow the user\'s design instructions exactly (layout, colours, fonts, effects). If they ask for something specific, like a split top bar or a 3D effect, it must be in the result.',
+    '- Keep names consistent across files: every class and id in the HTML must be styled in the CSS, and everything the JavaScript looks up must exist in the HTML. Write the HTML first, then the CSS for exactly those classes, then the JavaScript.',
+    '- Every link to a section (href="#name") needs an element with that id, and every file you link (styles.css, script.js) must be written too.',
     '- Keep explanations short: say what you built, where the files are, and how to run or open it.',
   ];
   if (!noTools) {
     out.push(
       '- For a new website or project, make a folder for it in the working directory and write every file into it (for example my-site/index.html, my-site/styles.css, my-site/script.js).',
       '- After writing code, check it when you can: node --check file.js for JavaScript, python -m py_compile file.py for Python, or run the tests.',
+      '- Tidewire automatically checks websites you write. When it reports problems, fix every one by rewriting the affected files in full.',
       `- When a website is finished, offer to open it in the browser with run_shell: ${open}`
     );
   }
@@ -83,6 +90,8 @@ export class Agent {
 
   async run(userText, signal) {
     this.history.push({ role: 'user', content: userText });
+    const written = [];
+    let checkRounds = 0;
     // keep context small enough for local models
     if (this.history.length > 40) this.history = this.history.slice(-40);
     while (this.history.length && this.history[0].role !== 'user') this.history.shift();
@@ -102,7 +111,27 @@ export class Agent {
         throw e;
       }
       this.history.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
-      if (!res.toolCalls.length) return res.content;
+      if (!res.toolCalls.length) {
+        // automatic quality check of any website files written during this request
+        const folders = this.cfg.checks === false ? [] : siteFolders(written);
+        if (folders.length) {
+          const issues = folders.flatMap((d) => checkSite(d).map((i) => (folders.length > 1 ? `${d}: ${i}` : i)));
+          if (issues.length && checkRounds < MAX_CHECK_ROUNDS) {
+            checkRounds++;
+            this.opts.onCheck?.({ issues, round: checkRounds, fixing: true });
+            this.history.push({
+              role: 'user',
+              content:
+                `[Tidewire automatic check] I checked the website files you just wrote and found ${issues.length} problem${issues.length > 1 ? 's' : ''}:\n` +
+                issues.slice(0, 25).map((i) => '- ' + i).join('\n') +
+                '\n\nFix every one of them now by rewriting the affected files in full with write_file (keep everything that already works), then reply with a short summary.',
+            });
+            continue;
+          }
+          this.opts.onCheck?.({ issues, round: checkRounds, fixing: false });
+        }
+        return res.content;
+      }
 
       for (const call of res.toolCalls) {
         if (signal?.aborted) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
@@ -114,6 +143,7 @@ export class Agent {
           signal,
         });
         this.opts.onToolResult?.(call.name, output);
+        if (call.name === 'write_file' && /^Wrote /.test(output)) written.push(resolveUserPath(call.args.path, resolveUserPath(this.cfg.workdir || '~')));
         this.history.push({ role: 'tool', id: call.id, name: call.name, content: output });
       }
     }

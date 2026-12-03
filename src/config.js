@@ -5,6 +5,8 @@ import { P, ensureDirs } from './paths.js';
 export const DEFAULTS = {
   assistantName: 'Tidewire',
   autoUpdate: 'ask', // "ask" when a new version is out, "always" update without asking, or "off"
+  focus: 'coding', // "coding" (coding + website rules) or "general"
+  checks: true, // automatically check websites the AI writes and make it fix problems
   model: {
     provider: 'ollama', // "ollama" or "openai" (any OpenAI-compatible API: Groq, OpenRouter, OpenAI…)
     name: '',

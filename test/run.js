@@ -17,6 +17,13 @@ function decide(messages, hasTools, model) {
   const last = messages.at(-1);
   if (last.role === 'tool') return { content: 'Done. Result: ' + String(last.content).split('\n')[0].slice(0, 60) };
   const u = String(last.content).toLowerCase();
+  const BROKEN = '<!DOCTYPE html>\n<html>\n<head><link rel="stylesheet" href="styles.css"></head>\n<body>\n<div class class="x">\n<h3>Logs</p>\n</div>\n</body>\n</html>\n';
+  const FIXED = '<!DOCTYPE html>\n<html>\n<head><title>ok</title></head>\n<body>\n<div>\n<h3>Logs</h3>\n</div>\n</body>\n</html>\n';
+  if (u.startsWith('[tidewire automatic check]')) {
+    const stubborn = messages.some((m) => m.role === 'user' && /stubborn/.test(m.content));
+    return { call: { name: 'write_file', args: { path: 'site/index.html', content: stubborn ? BROKEN : FIXED } } };
+  }
+  if (u.includes('broken site')) return { call: { name: 'write_file', args: { path: 'site/index.html', content: BROKEN } } };
   if (u.includes('which model')) return { content: 'model=' + model };
   if (u.includes('your focus')) return { content: /main priority is coding and making websites/.test(messages[0].content) ? 'focus=coding' : 'focus=general' };
   if (!hasTools) return { content: 'plain reply (no tools)' };
@@ -118,7 +125,7 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.6', r.out);
+check('version', r.out.trim() === '0.1.7', r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });
@@ -191,10 +198,30 @@ await cli(['model', 'qwen2.5:7b']);
 
 // the tidewire model gets the coding + website focus, other models don't
 r = await cli(['run', 'what is your focus']);
-check('other models: no coding focus', r.out.includes('focus=general'), r.out);
+check('every model gets the coding + website rules by default', r.out.includes('focus=coding'), r.out);
 writeCfg({ ...ollama, name: 'tidewire' });
 r = await cli(['run', 'what is your focus']);
 check('tidewire model: coding and websites first', r.out.includes('focus=coding'), r.out);
+fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ model: ollama, workdir: WORK, focus: 'general' }));
+r = await cli(['run', 'what is your focus']);
+check('focus "general" turns the coding rules off', r.out.includes('focus=general'), r.out);
+writeCfg(ollama);
+
+// automatic website check: broken site gets caught and fixed
+fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ model: ollama, workdir: WORK, permissions: { write_file: 'allow' } }));
+r = await cli(['run', 'make a broken site']);
+const siteHtml = fs.readFileSync(path.join(WORK, 'site', 'index.html'), 'utf8');
+check('automatic check finds the problems and the model fixes them', r.out.includes('automatic check found') && r.out.includes('should probably be </h3>') && r.out.includes('no problems found') && siteHtml.includes('<h3>Logs</h3>'), r.out);
+r = await cli(['run', 'make a broken site, stubborn']);
+check('gives up after 2 fix rounds and says what is left', (r.out.match(/automatic check found/g) || []).length === 2 && r.out.includes('still left after fixing'), r.out);
+r = await cli(['check', path.join(WORK, 'site')]);
+check('tidewire check <folder> lists problems', r.code === 1 && r.out.includes('problem') && r.out.includes('styles.css'), r.out);
+fs.writeFileSync(path.join(WORK, 'site', 'index.html'), '<!DOCTYPE html>\n<html><head><title>ok</title></head><body><p>hi</p></body></html>\n');
+r = await cli(['check', path.join(WORK, 'site')]);
+check('tidewire check: clean folder', r.code === 0 && r.out.includes('no problems found'), r.out);
+fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ model: ollama, workdir: WORK, permissions: { write_file: 'allow' }, checks: false }));
+r = await cli(['run', 'make a broken site']);
+check('checks can be turned off', !r.out.includes('automatic check'), r.out);
 writeCfg(ollama);
 
 // permission deny via config

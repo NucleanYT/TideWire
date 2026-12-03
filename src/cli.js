@@ -13,6 +13,7 @@ import { undo, skillList } from './tools.js';
 import { runBot, tg, newPairCode } from './telegram.js';
 import { VERSION, latestVersion, newer, runUpdate, maybeUpdate } from './update.js';
 import { installTidewireModel } from './tidemodel.js';
+import { checkSite } from './check.js';
 
 const BIN = fileURLToPath(new URL('../bin/tidewire.js', import.meta.url));
 const PKG = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
@@ -34,6 +35,7 @@ ${c.bold('Usage')}
   tidewire skills [list|add <folder>|remove <name>]
   tidewire config [show|path|get <key>|set <key> <value>]
   tidewire doctor               check that everything works
+  tidewire check [folder]       check a website folder for broken HTML, CSS/HTML mismatches and JS errors
   tidewire update               get the latest version (it also offers updates when you open it)
   tidewire --version
 
@@ -294,6 +296,16 @@ export async function main(argv) {
       return cmdConfig(args);
     case 'doctor':
       return cmdDoctor();
+    case 'check': {
+      const dir = resolveUserPath(args[0] || '.', process.cwd());
+      const issues = checkSite(dir);
+      if (!issues.length) return console.log(c.ok(`✓ no problems found in ${dir}`));
+      console.log(c.err(`${issues.length} problem${issues.length > 1 ? 's' : ''} in ${dir}:`));
+      for (const i of issues) console.log('  · ' + i);
+      console.log(c.dim('\nTip: ask Tidewire "fix the problems in ' + (args[0] || 'this folder') + '" and it will check and fix them.'));
+      process.exitCode = 1;
+      return;
+    }
     case 'update':
     case 'upgrade': {
       let latest = null;

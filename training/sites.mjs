@@ -65,12 +65,12 @@ button { font: inherit; cursor: pointer; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }`;
 
-const splitTopbar = (brand, links) => `  <header class="top">
+const splitTopbar = (brand, links, cta = '#contact') => `  <header class="top">
     <a class="pill brand" href="#">${brand}</a>
     <nav class="pill links">
 ${links.map((l) => `      <a href="#${l.toLowerCase().replace(/\s+/g, '-')}">${l}</a>`).join('\n')}
     </nav>
-    <div class="pill actions"><a class="btn" href="#contact">Get started</a></div>
+    <div class="pill actions"><a class="btn" href="${cta}">Get started</a></div>
     <button class="menu" aria-label="Open menu" aria-expanded="false">☰</button>
   </header>`;
 
@@ -113,7 +113,7 @@ document.querySelectorAll('.links a').forEach((a) => a.addEventListener('click',
 function landing(b, p, f) {
   const html = `${head(b.name, f)}
 <body>
-${splitTopbar(b.name, ['Features', 'Pricing', 'FAQ'])}
+${splitTopbar(b.name, ['Features', 'Contact'])}
 
   <main>
     <section class="hero wrap">
@@ -152,6 +152,7 @@ ${b.features.map(([t, d]) => `      <article class="card"><h3>${t}</h3><p>${d}</
   const css = `${baseCss(p, f)}
 ${splitTopbarCss(p)}
 .hero { min-height: 100vh; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 40px; padding-top: 90px; }
+.copy { max-width: 560px; }
 .hero h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1.02; margin: 0 0 18px; letter-spacing: -.03em; }
 .hero p { color: var(--mute); font-size: 19px; max-width: 46ch; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
@@ -821,7 +822,7 @@ document.addEventListener('keydown', (e) => {
 function pricing(b, p, f) {
   const html = `${head(b.name + ' — Pricing', f)}
 <body>
-${splitTopbar(b.name, ['Product', 'Pricing', 'Docs'])}
+${splitTopbar(b.name, ['Plans'], '#plans')}
 
   <main class="wrap">
     <section class="intro">
@@ -831,7 +832,7 @@ ${splitTopbar(b.name, ['Product', 'Pricing', 'Docs'])}
         <button data-period="yearly">Yearly <small>-20%</small></button>
       </div>
     </section>
-    <section class="plans">
+    <section class="plans" id="plans">
 ${b.plans.map(([name, price, perks], i) => `      <article class="plan${i === 1 ? ' featured' : ''}">
         <h3>${name}</h3>
         <p class="price"><span data-monthly="${price}">${price}</span><small>/mo</small></p>

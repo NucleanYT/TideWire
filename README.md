@@ -71,11 +71,28 @@ When it wants to run a command or write a file you see exactly what, and choose 
 | `tidewire skills [list\|add <folder>\|remove <name>]` | Manage skills |
 | `tidewire config [show\|path\|get\|set]` | Read or change settings |
 | `tidewire doctor` | Check that everything works |
+| `tidewire check [folder]` | Check a website folder for broken HTML, HTML/CSS mismatches, missing files and JS errors |
 | `tidewire update` | Get the latest version |
 
 In the chat: `/help`, `/clear`, `/memory`, `/model`, `/exit`. Ctrl+C stops a reply.
 
 **Switch models mid-conversation** with `/model`: it lists your models (on OpenRouter, only the free ones, tool-capable first) and you pick a number. You can also type part of a name, like `/model qwen`. The conversation carries on with the new model, and the choice is saved for next time. The Telegram bot has `/model` too.
+
+## Automatic website checks
+
+Small and free models make mistakes: a heading closed with the wrong tag, CSS class names that don't match the HTML, a `script.js` that's linked but never written. So whenever the AI writes a website, Tidewire checks the files itself and, if it finds problems, sends them back to the model to fix (up to 2 rounds) before it tells you it's done:
+
+```
+  🔎 automatic check found 4 problems, asking the model to fix them (round 1)
+    · index.html:6 </p> should probably be </h3> (the <h3> opened on line 6)
+    · index.html:3 <link> links to styles.css, which doesn't exist
+  ...
+  ✓ checked the website: no problems found
+```
+
+It checks HTML tags and attributes, duplicate ids, links to sections and files that don't exist, CSS braces, class names the HTML and CSS disagree on, ids and classes the JavaScript looks for, and JavaScript syntax. Run it yourself with `tidewire check my-site`, or turn it off with `tidewire config set checks false`.
+
+Every model also gets coding rules: use only the facts you give it, follow your design instructions exactly, and keep names consistent across files (`tidewire config set focus general` turns them off).
 
 ## The Tidewire model
 

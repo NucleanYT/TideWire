@@ -61,6 +61,8 @@ export async function runBot(cfg, say = console.log) {
         new Agent(cfg, {
           channel: 'telegram',
           onNotice: (m) => send(chatId, '⚠️ ' + m),
+          onCheck: ({ issues, fixing }) =>
+            send(chatId, !issues.length ? '✓ Checked the website: no problems found.' : fixing ? `🔎 Found ${issues.length} problem${issues.length > 1 ? 's' : ''} in the website, fixing them…` : `⚠️ ${issues.length} problem${issues.length > 1 ? 's' : ''} still left:\n` + issues.slice(0, 8).map((i) => '· ' + i).join('\n')),
           approve: (tool, summary) =>
             new Promise((resolve) => {
               const nonce = crypto.randomBytes(6).toString('hex');

@@ -119,6 +119,14 @@ function terminalAgent(cfg) {
       const first = String(out).split('\n').filter(Boolean)[0] || '';
       console.log(c.dim('    ' + short(first, 100)));
     },
+    onCheck: ({ issues, round, fixing }) => {
+      breakLine();
+      if (!issues.length) return console.log(c.ok(`  ✓ checked the website: no problems found`));
+      const n = `${issues.length} problem${issues.length > 1 ? 's' : ''}`;
+      console.log((fixing ? c.warn(`  🔎 automatic check found ${n}, asking the model to fix them (round ${round})`) : c.err(`  ! ${n} still left after fixing:`)));
+      for (const i of issues.slice(0, 8)) console.log(c.dim('    · ' + short(i, 140)));
+      if (issues.length > 8) console.log(c.dim(`    · …and ${issues.length - 8} more`));
+    },
     onNotice: (msg) => {
       breakLine();
       console.log(c.warn('  ! ' + msg));
