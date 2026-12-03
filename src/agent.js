@@ -39,7 +39,7 @@ export function systemPrompt(cfg, noTools, env = {}) {
   if (cfg.focus !== 'general') lines.push(...codingFocus(osName, noTools));
   if (memory) lines.push('\nWhat you remember about the user:\n' + memory);
   if (skills.length && !noTools) {
-    lines.push('\nInstalled skills (call read_skill with the name to get full instructions before using one):');
+    lines.push('\nInstalled skills: ready-made, tested code and instructions. Call read_skill with the name to get one, then copy its code exactly, changing only text, links and colours:');
     for (const s of skills) lines.push(`- ${s.name}${s.desc ? ': ' + s.desc : ''}`);
   }
   return lines.join('\n');
@@ -67,6 +67,7 @@ function codingFocus(osName, noTools) {
       '- For a new website or project, make a folder for it in the working directory and write every file into it (for example my-site/index.html, my-site/styles.css, my-site/script.js).',
       '- After writing code, check it when you can: node --check file.js for JavaScript, python -m py_compile file.py for Python, or run the tests.',
       '- Tidewire automatically checks websites you write. When it reports problems, fix every one by rewriting the affected files in full.',
+      '- Before building a website, look at the installed skills listed below. Start every new site from site-starter, and whenever one fits (a top bar, a 3D effect, a terminal, cards…) call read_skill and use its code instead of writing your own. Combine several skills in one site when they fit.',
       `- When a website is finished, offer to open it in the browser with run_shell: ${open}`
     );
   }

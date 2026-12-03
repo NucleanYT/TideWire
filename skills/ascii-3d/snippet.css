@@ -1,0 +1,5 @@
+/* ASCII 3D shape */
+.ascii3d { position: relative; width: 100%; height: min(520px, 60vh); cursor: grab; touch-action: pan-y; }
+.ascii3d:active { cursor: grabbing; }
+.ascii3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 860px) { .ascii3d { height: 340px; } }

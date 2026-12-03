@@ -25,6 +25,8 @@ function decide(messages, hasTools, model) {
   }
   if (u.includes('broken site')) return { call: { name: 'write_file', args: { path: 'site/index.html', content: BROKEN } } };
   if (u.includes('which model')) return { content: 'model=' + model };
+  if (u.includes('know any skills')) return { content: /site-starter/.test(messages[0].content) && /read_skill/.test(messages[0].content) && /Start every new site from site-starter/.test(messages[0].content) ? 'skills=yes' : 'skills=no' };
+  if (u.includes('3d skill')) return { call: { name: 'read_skill', args: { name: 'ascii-3d' } } };
   if (u.includes('your focus')) return { content: /main priority is coding and making websites/.test(messages[0].content) ? 'focus=coding' : 'focus=general' };
   if (!hasTools) return { content: 'plain reply (no tools)' };
   if (u.includes('list')) return { call: { name: 'list_dir', args: { path: '.' } } };
@@ -125,7 +127,7 @@ const ollama = { provider: 'ollama', name: 'qwen2.5:7b', baseUrl: `http://127.0.
 let r = await cli(['--help']);
 check('help prints usage', r.code === 0 && r.out.includes('tidewire onboard'), r.out);
 r = await cli(['--version']);
-check('version', r.out.trim() === '0.1.7', r.out);
+check('version', r.out.trim() === JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, r.out);
 
 // onboard (fully scripted)
 fs.rmSync(path.join(HOME, 'config.json'), { force: true });
@@ -253,6 +255,19 @@ fs.writeFileSync(path.join(sk, 'README.md'), '# Invoice parser\nReads PDF invoic
 r = await cli(['skills', 'add', sk]);
 r = await cli(['skills', 'list']);
 check('skills add + list', r.out.includes('Invoice parser'), r.out);
+check('built-in skills are listed', ['site-starter', 'split-top-bar', 'ascii-3d', 'voxel-wave', 'three-js-hero', 'css-3d-cube', 'tilt-cards', 'typing-terminal'].every((n) => r.out.includes(n)) && r.out.includes('(built in)'), r.out);
+writeCfg(ollama);
+r = await cli(['run', 'do you know any skills?']);
+check('the model is told about the skills and to use them', r.out.includes('skills=yes'), r.out);
+r = await cli(['run', 'use the 3d skill']);
+check('read_skill returns a built-in skill', r.out.includes('read_skill') && r.out.includes('Done. Result: # ASCII 3D'), r.out);
+fs.mkdirSync(path.join(HOME, 'skills', 'ascii-3d'), { recursive: true });
+fs.writeFileSync(path.join(HOME, 'skills', 'ascii-3d', 'README.md'), '# My own knot\nmine\n');
+r = await cli(['run', 'use the 3d skill']);
+check('your own skill with the same name wins', r.out.includes('Done. Result: # My own knot'), r.out);
+fs.rmSync(path.join(HOME, 'skills', 'ascii-3d'), { recursive: true });
+r = await cli(['skills', 'remove', 'voxel-wave']);
+check("built-in skills can't be removed", r.code === 1 && r.out.includes('built into Tidewire'), r.out);
 
 // OpenRouter: onboarding shows only free models, tool-capable first
 const OR = `http://127.0.0.1:${PORT}/openrouter.ai/v1`;

@@ -1,6 +1,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** Skills that ship with Tidewire (3D effects, top bars, …). */
+export const BUILTIN_SKILLS = fileURLToPath(new URL('../skills', import.meta.url));
 
 export const HOME = process.env.TIDEWIRE_HOME || path.join(os.homedir(), '.tidewire');
 

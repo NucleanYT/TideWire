@@ -1,0 +1,4 @@
+/* voxel wave */
+.voxel-wave { position: relative; width: 100%; height: min(500px, 60vh); }
+.voxel-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (max-width: 860px) { .voxel-wave { height: 320px; } }

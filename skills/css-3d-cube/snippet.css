@@ -1,0 +1,22 @@
+/* CSS 3D cube */
+.cube3d-scene { --cube: 180px; height: calc(var(--cube) * 2); display: grid; place-items: center; perspective: 900px; cursor: grab; touch-action: pan-y; }
+.cube3d { position: relative; width: var(--cube); height: var(--cube); transform-style: preserve-3d; animation: cube3d-spin 14s linear infinite; }
+.cube3d.cube3d-dragging { animation: none; }
+.cube3d-face {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 22px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: linear-gradient(135deg, var(--accent, #ff5a3c), transparent 75%), var(--surface, #141418);
+  color: var(--text, #ecebe8); font-weight: 700; font-size: calc(var(--cube) / 7); letter-spacing: -0.02em;
+  backface-visibility: visible; opacity: 0.94;
+}
+.cube3d-front { transform: translateZ(calc(var(--cube) / 2)); }
+.cube3d-back { transform: rotateY(180deg) translateZ(calc(var(--cube) / 2)); }
+.cube3d-right { transform: rotateY(90deg) translateZ(calc(var(--cube) / 2)); }
+.cube3d-left { transform: rotateY(-90deg) translateZ(calc(var(--cube) / 2)); }
+.cube3d-top { transform: rotateX(90deg) translateZ(calc(var(--cube) / 2)); }
+.cube3d-bottom { transform: rotateX(-90deg) translateZ(calc(var(--cube) / 2)); }
+@keyframes cube3d-spin {
+  from { transform: rotateX(-20deg) rotateY(0deg); }
+  to { transform: rotateX(-20deg) rotateY(360deg); }
+}
+@media (prefers-reduced-motion: reduce) { .cube3d { animation: none; transform: rotateX(-20deg) rotateY(35deg); } }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { P, ensureDirs, resolveUserPath } from './paths.js';
+import { P, ensureDirs, resolveUserPath, BUILTIN_SKILLS } from './paths.js';
 import * as log from './log.js';
 import { short } from './ui.js';
 
@@ -131,19 +131,24 @@ function htmlToText(html) {
     .trim();
 }
 
-export function skillList() {
-  if (!fs.existsSync(P.skills)) return [];
+function skillsIn(dir, builtin) {
+  if (!fs.existsSync(dir)) return [];
   return fs
-    .readdirSync(P.skills, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(dir, d.name, 'README.md')))
     .map((d) => {
-      const readme = path.join(P.skills, d.name, 'README.md');
-      let desc = '';
-      if (fs.existsSync(readme)) {
-        desc = fs.readFileSync(readme, 'utf8').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).filter(Boolean).slice(0, 2).join(' — ');
-      }
-      return { name: d.name, desc };
+      const lines = fs.readFileSync(path.join(dir, d.name, 'README.md'), 'utf8').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).filter(Boolean);
+      // "Title: subtitle" + first sentence of the description
+      const desc = lines[0] || '';
+      return { name: d.name, desc, builtin, dir: path.join(dir, d.name) };
     });
+}
+
+/** Your own skills (~/.tidewire/skills) plus the ones that ship with Tidewire; yours win on a name clash. */
+export function skillList() {
+  const mine = skillsIn(P.skills, false);
+  const names = new Set(mine.map((s) => s.name));
+  return [...mine, ...skillsIn(BUILTIN_SKILLS, true).filter((s) => !names.has(s.name))];
 }
 
 /**
@@ -223,10 +228,10 @@ export async function execute(name, args, ctx) {
         break;
       }
       case 'read_skill': {
-        const n = String(args.name || '').replace(/[\\/]/g, '');
-        const p = path.join(P.skills, n, 'README.md');
-        if (!fs.existsSync(p)) throw new Error(`no skill named "${n}"`);
-        output = cap(fs.readFileSync(p, 'utf8'), 20000);
+        const n = String(args.name || '').replace(/[\\/]/g, '').trim();
+        const skill = skillList().find((s) => s.name === n);
+        if (!skill) throw new Error(`no skill named "${n}". Installed: ${skillList().map((s) => s.name).join(', ')}`);
+        output = cap(fs.readFileSync(path.join(skill.dir, 'README.md'), 'utf8'), 24000);
         break;
       }
     }

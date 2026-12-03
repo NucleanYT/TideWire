@@ -162,6 +162,23 @@ skills/<name>/     installed skills (a README.md each)
 
 ## Skills
 
+Tidewire comes with **8 built-in website skills**: ready-made, tested code the AI copies instead of writing its own. Small models are bad at 3D maths and fiddly layouts, so for these it changes only the text, links and colours. Every new site starts from `site-starter`, and the AI picks whichever others fit what you asked for.
+
+| Skill | What it adds |
+| --- | --- |
+| `site-starter` | Dark base page: colours, fonts, hero, buttons, cards, footer. Every site starts here |
+| `split-top-bar` | Top bar as three floating frosted-glass pills (brand, links, actions), highlights the section you're on, phone menu |
+| `ascii-3d` | A spinning 3D shape (knot, donut, sphere or cube) drawn in text characters, follows the mouse |
+| `voxel-wave` | An animated 3D wave of blocks that ripples where you point |
+| `three-js-hero` | A real WebGL 3D crystal with floating particles (three.js), falls back to a glow if three.js can't load |
+| `css-3d-cube` | A 3D cube you can drag to spin, with content on each face |
+| `tilt-cards` | Cards that tilt in 3D toward the mouse, and fade in as you scroll |
+| `typing-terminal` | A terminal that types out commands and output line by line, with a replay button |
+
+Try: *"make a website for my bakery with a split top bar and a 3D donut"*. See them with `tidewire skills`. Each skill folder also has a `demo/` page you can open in a browser.
+
+### Your own skills
+
 A skill is a folder with a `README.md` of instructions, for example:
 
 ```

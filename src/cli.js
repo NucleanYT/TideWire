@@ -156,7 +156,7 @@ function cmdSkills(args) {
   if (sub === 'list') {
     const s = skillList();
     if (!s.length) console.log(c.dim('no skills yet. A skill is a folder with a README.md of instructions: tidewire skills add <folder>'));
-    for (const x of s) console.log(`${c.acc(x.name)}  ${c.dim(x.desc)}`);
+    for (const x of s) console.log(`${c.acc(x.name.padEnd(18))} ${x.builtin ? c.dim('(built in) ') : ''}${c.dim(x.desc)}`);
   } else if (sub === 'add') {
     if (!args[1]) throw new Error('usage: tidewire skills add <folder>');
     const src = resolveUserPath(args[1], process.cwd());
@@ -168,6 +168,7 @@ function cmdSkills(args) {
   } else if (sub === 'remove') {
     const name = String(args[1] || '').replace(/[\\/]/g, '');
     const dir = path.join(P.skills, name);
+    if (name && !fs.existsSync(dir) && skillList().some((s) => s.name === name && s.builtin)) throw new Error(`"${name}" is built into Tidewire and can't be removed (you can override it by adding your own skill with the same name)`);
     if (!name || !fs.existsSync(dir)) throw new Error(`no skill named "${name}"`);
     fs.rmSync(dir, { recursive: true, force: true });
     console.log(c.ok(`✓ removed skill "${name}"`));

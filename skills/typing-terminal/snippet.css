@@ -1,0 +1,16 @@
+/* typing terminal */
+.term { position: relative; max-width: 760px; border-radius: 16px; overflow: hidden; background: #0e0e11; color: #e9e8e4; border: 1px solid var(--line, rgba(255, 255, 255, 0.12)); box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.8); }
+.term-bar { display: flex; align-items: center; gap: 7px; padding: 12px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.term-dot { width: 11px; height: 11px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); }
+.term-dot:first-child { background: var(--accent, #ff5a3c); }
+.term-title { margin-left: 8px; color: #8d8d96; font: 13px var(--mono, ui-monospace, monospace); }
+.term-lines { list-style: none; margin: 0; padding: 18px 20px 56px; min-height: 260px; font: 14px/1.75 var(--mono, ui-monospace, Consolas, monospace); overflow-wrap: anywhere; }
+.term-lines li { white-space: pre-wrap; }
+.term-lines li[data-type="cmd"]::before { content: '$ '; color: var(--accent, #ff5a3c); }
+.term-lines li[data-type="dim"] { color: #8d8d96; }
+.term-lines li[data-type="ok"] { color: #7ee2a8; }
+.term-lines li.term-hidden { display: none; }
+.term-cursor { display: inline-block; width: 0.6em; height: 1.1em; vertical-align: -0.2em; background: var(--accent, #ff5a3c); animation: term-blink 1s steps(1) infinite; }
+@keyframes term-blink { 50% { opacity: 0; } }
+.term-replay { position: absolute; right: 12px; bottom: 12px; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: #8d8d96; font: 500 13px var(--font, system-ui, sans-serif); cursor: pointer; }
+.term-replay:hover { color: #fff; }
