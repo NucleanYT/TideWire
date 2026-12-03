@@ -28,6 +28,11 @@ function decide(messages, hasTools, model) {
   if (u.includes('know any skills')) return { content: /site-starter/.test(messages[0].content) && /read_skill/.test(messages[0].content) && /Start every new site from site-starter/.test(messages[0].content) ? 'skills=yes' : 'skills=no' };
   if (u.includes('3d skill')) return { call: { name: 'read_skill', args: { name: 'ascii-3d' } } };
   if (u.includes('your focus')) return { content: /main priority is coding and making websites/.test(messages[0].content) ? 'focus=coding' : 'focus=general' };
+  if (u.includes('xml tag question')) return { content: 'In XML you can write <name>Bob</name> for a name tag.' };
+  if (u.includes('crumbs')) {
+    // a fine-tuned model that writes its tool call as text (seen from the Colab-trained Tidewire model)
+    return { content: 'Making it now.\n<xml>\n  <name>write_file</name>\n  <arguments>\n    <path>crumbs/index.html</path>\n    <content><![CDATA[<!DOCTYPE html>\n<svg><path d="M0 0"/></svg>\n<p>a < b & c</p>\n]]></content>\n  </arguments>\n</xml>' };
+  }
   if (!hasTools) return { content: 'plain reply (no tools)' };
   if (u.includes('list')) return { call: { name: 'list_dir', args: { path: '.' } } };
   if (u.includes('write')) return { call: { name: 'write_file', args: { path: 'notes.txt', content: 'new notes\n' } } };
@@ -161,6 +166,14 @@ r = await cli(['run', 'write the file'], [['allow?', 'y']]);
 check('write_file allowed writes file', fs.readFileSync(path.join(WORK, 'notes.txt'), 'utf8') === 'new notes\n', r.out);
 
 // shell
+r = await cli(['run', 'xml tag question']);
+check('text that only looks like a tool call is still shown in full', r.out.includes('In XML you can write <name>Bob</name> for a name tag.'), r.out);
+r = await cli(['run', 'make the crumbs page'], [['allow?', 'y']]);
+{
+  const f = path.join(WORK, 'crumbs', 'index.html');
+  const got = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  check('text tool call (<xml><name>…) is run like a real one', got === '<!DOCTYPE html>\n<svg><path d="M0 0"/></svg>\n<p>a < b & c</p>\n' && !r.out.includes('<xml>') && r.out.includes('Done.'), r.out + '\n---\n' + got);
+}
 r = await cli(['run', 'shell please'], [['allow?', 'y']]);
 check('run_shell executes', r.out.includes('hello-from-shell'), r.out);
 

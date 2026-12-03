@@ -1,0 +1,143 @@
+// Some models (small ones, or fine-tunes) write a tool call as plain text instead of
+// using the API's tool-call field, so Ollama/OpenRouter hand it back as an ordinary reply.
+// This finds those text tool calls so Tidewire can still run them. Recognised forms:
+//   <tool_call>{"name": "...", "arguments": {...}}</tool_call>            (Qwen, Hermes)
+//   <xml><name>write_file</name><arguments><path>a</path><content><![CDATA[...]]></content></arguments></xml>
+//   <function=write_file><parameter=path>a</parameter>...</function>     (Qwen3-Coder)
+//   a reply that is only {"name": "...", "arguments": {...}} (optionally in a ```json block)
+// Only names of real tools are accepted, and an unfinished call is left alone.
+
+function jsonCall(text, names) {
+  let o;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const name = o.name || o.function?.name || o.tool;
+  let args = o.arguments ?? o.parameters ?? o.function?.arguments ?? o.args ?? {};
+  if (typeof args === 'string') {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+  if (!names.has(name) || !args || typeof args !== 'object') return null;
+  return { name, args };
+}
+
+/** Reads <key>value</key> pairs (values may be CDATA) one after another. */
+function xmlArgs(body) {
+  const t = body.trim();
+  if (t.startsWith('{')) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      return null;
+    }
+  }
+  const args = {};
+  let pos = 0;
+  while (pos < body.length) {
+    const open = /<([A-Za-z_][\w-]*)\s*>/g;
+    open.lastIndex = pos;
+    const m = open.exec(body);
+    if (!m) break;
+    const key = m[1];
+    let start = m.index + m[0].length;
+    let value;
+    let end;
+    const rest = body.slice(start);
+    const cdata = rest.match(/^\s*<!\[CDATA\[/);
+    if (cdata) {
+      const close = body.indexOf(']]>', start + cdata[0].length);
+      if (close < 0) return null; // unfinished
+      value = body.slice(start + cdata[0].length, close);
+      end = body.indexOf(`</${key}>`, close + 3);
+    } else {
+      // file contents can hold tags of their own (an SVG <path>), so take the last closing tag for them
+      end = key === 'content' ? body.lastIndexOf(`</${key}>`) : body.indexOf(`</${key}>`, start);
+      if (end < start) return null;
+      value = body.slice(start, end);
+      if (key === 'content') value = value.replace(/^\n/, '');
+    }
+    if (end < 0) return null;
+    args[key] = value;
+    pos = end + key.length + 3;
+  }
+  return args;
+}
+
+/**
+ * @param {string} content the model's reply text
+ * @param {Iterable<string>} toolNames names of the tools the model may call
+ * @returns {{content: string, calls: {id: string, name: string, args: object}[]}}
+ */
+export function extractTextToolCalls(content, toolNames) {
+  const names = new Set(toolNames);
+  const text = String(content || '');
+  const calls = [];
+  const spans = [];
+  const add = (call, start, end) => {
+    if (!call) return;
+    calls.push({ id: 'text_call_' + (calls.length + 1), name: call.name, args: call.args });
+    spans.push([start, end]);
+  };
+
+  for (const m of text.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g)) add(jsonCall(m[1], names), m.index, m.index + m[0].length);
+
+  for (const m of text.matchAll(/<name>\s*([\w-]+)\s*<\/name>\s*<arguments>([\s\S]*?)<\/arguments>/g)) {
+    if (!names.has(m[1])) continue;
+    const args = xmlArgs(m[2]);
+    if (!args) continue;
+    // include a wrapper like <xml>…</xml> or <tool>…</tool> around it
+    let start = m.index;
+    let end = m.index + m[0].length;
+    const before = text.slice(0, start).match(/<([A-Za-z_][\w-]*)>\s*$/);
+    if (before) {
+      const close = text.slice(end).match(new RegExp(`^\\s*</${before[1]}>`));
+      if (close) {
+        start -= before[0].length;
+        end += close[0].length;
+      }
+    }
+    add({ name: m[1], args }, start, end);
+  }
+
+  for (const m of text.matchAll(/<function=([\w-]+)>([\s\S]*?)<\/function>/g)) {
+    if (!names.has(m[1])) continue;
+    const args = {};
+    for (const p of m[2].matchAll(/<parameter=([\w-]+)>\n?([\s\S]*?)\n?<\/parameter>/g)) args[p[1]] = p[2];
+    add({ name: m[1], args }, m.index, m.index + m[0].length);
+  }
+
+  if (!calls.length) {
+    const t = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/, '$1').trim();
+    if (t.startsWith('{') && t.endsWith('}')) add(jsonCall(t, names), 0, text.length);
+  }
+
+  if (!calls.length) return { content: text, calls };
+  // drop overlapping matches, keep text order
+  const order = spans.map((s, i) => i).sort((a, b) => spans[a][0] - spans[b][0]);
+  const keep = [];
+  let lastEnd = -1;
+  for (const i of order) {
+    if (spans[i][0] >= lastEnd) {
+      keep.push(i);
+      lastEnd = spans[i][1];
+    }
+  }
+  let rest = '';
+  let at = 0;
+  for (const i of keep) {
+    rest += text.slice(at, spans[i][0]);
+    at = spans[i][1];
+  }
+  rest += text.slice(at);
+  return {
+    content: rest.replace(/\n{3,}/g, '\n\n').trim(),
+    calls: keep.map((i, n) => ({ ...calls[i], id: 'text_call_' + (n + 1) })),
+  };
+}

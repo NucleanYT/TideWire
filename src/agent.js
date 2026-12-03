@@ -4,8 +4,51 @@ import { P, resolveUserPath } from './paths.js';
 import { chat, NoToolsError } from './model.js';
 import { execute, toolSchemas, skillList } from './tools.js';
 import { checkSite, siteFolders } from './check.js';
+import { extractTextToolCalls } from './textcalls.js';
 
 const MAX_STEPS = 16;
+
+/**
+ * Streams the reply but stops showing it where a text tool call seems to start, so a
+ * model that writes its tool call as text doesn't dump a whole file into the chat.
+ * end(finalContent) then shows whatever text is left once the call has been taken out
+ * (or everything, if it turned out not to be a tool call).
+ */
+function hideTextCalls(onText) {
+  if (!onText) return null;
+  const MARK = /<tool_call>|<xml>|<name>|<function=/;
+  let buf = '';
+  let shown = '';
+  let hidden = false;
+  const show = (s) => {
+    if (!s) return;
+    shown += s;
+    onText(s);
+  };
+  return {
+    push(chunk) {
+      if (hidden) return;
+      buf += chunk;
+      const m = buf.match(MARK);
+      if (m) {
+        hidden = true;
+        show(buf.slice(0, m.index));
+        buf = '';
+      } else if (buf.length > 12) {
+        show(buf.slice(0, -12)); // keep the end back in case a marker is split across chunks
+        buf = buf.slice(-12);
+      }
+    },
+    end(content) {
+      if (!hidden) return show(buf);
+      const text = String(content || '');
+      if (text.startsWith(shown)) return show(text.slice(shown.length)); // not a tool call after all, or text after it
+      const done = shown.trimEnd();
+      const rest = text.startsWith(done) ? text.slice(done.length).trimStart() : '';
+      if (rest) show((done ? '\n' : '') + rest);
+    },
+  };
+}
 const MAX_CHECK_ROUNDS = 2;
 
 /** env lets the training-data generator build the prompt for another OS, folder or date. */
@@ -100,8 +143,9 @@ export class Agent {
     for (let step = 0; step < MAX_STEPS; step++) {
       const messages = [{ role: 'system', content: systemPrompt(this.cfg, this.noTools) }, ...this.history];
       let res;
+      const stream = this.noTools ? null : hideTextCalls(this.opts.onText);
       try {
-        res = await chat(this.cfg.model, messages, this.noTools ? null : toolSchemas(), { onText: this.opts.onText, onProgress: this.opts.onProgress, signal });
+        res = await chat(this.cfg.model, messages, this.noTools ? null : toolSchemas(), { onText: stream ? stream.push : this.opts.onText, onProgress: this.opts.onProgress, signal });
       } catch (e) {
         if (e instanceof NoToolsError && !this.noTools) {
           this.noTools = true;
@@ -111,6 +155,12 @@ export class Agent {
         }
         throw e;
       }
+      if (!this.noTools && !res.toolCalls.length && res.content) {
+        // the model wrote its tool call as text (some fine-tunes and small models do): run it anyway
+        const found = extractTextToolCalls(res.content, toolSchemas().map((t) => t.function.name));
+        if (found.calls.length) res = { content: found.content, toolCalls: found.calls };
+      }
+      stream?.end(res.content);
       this.history.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
       if (!res.toolCalls.length) {
         // automatic quality check of any website files written during this request
