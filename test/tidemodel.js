@@ -68,7 +68,7 @@ try {
   oldApi = false; created = []; pulled = []; trainedExists = false;
   fs.writeFileSync(cfgFile, JSON.stringify({ model: { provider: 'ollama', name: 'm', baseUrl: U } }));
   let r = await cli(['install-model', 'standard'], [['Switch Tidewire', 'y']]);
-  check('trained model not on Hugging Face yet: falls back to qwen2.5-coder:7b', pulled[0] === TRAINED && pulled[1] === 'qwen2.5-coder:7b' && created[0]?.from === 'qwen2.5-coder:7b' && r.out.includes('using Qwen 2.5 Coder instead'), r.out);
+  check('trained model not on Hugging Face yet: falls back to qwen2.5-coder:7b', pulled[0] === TRAINED && pulled[1] === 'qwen2.5-coder:7b' && created[0]?.from === 'qwen2.5-coder:7b' && r.out.includes("isn't published yet, using Qwen 2.5 Coder instead"), r.out);
   // trained model exists and can use tools → used
   created = []; pulled = []; trainedExists = true; trainedTools = true;
   r = await cli(['install-model', 'standard'], [['Switch Tidewire', 'y']]);

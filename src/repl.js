@@ -49,17 +49,69 @@ export async function switchModel(cfg, input) {
   return true;
 }
 
+/** One status line that shows what the model is doing until its text starts arriving (TTY only). */
+function statusLine(modelName) {
+  const tty = process.stdout.isTTY;
+  let info = null;
+  let shown = false;
+  let timer = null;
+  let since = 0; // when this wait started; the status line keeps its own clock so it never jumps back
+  const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n));
+  const text = (p) =>
+    p.phase === 'tool'
+      ? `  writing ${p.file ? p.file.split(/[\\/]/).pop() : p.name}… ${k(p.chars)} chars · ${p.seconds}s`
+      : p.phase === 'thinking'
+        ? `  thinking… ${p.seconds}s`
+        : `  waiting for ${modelName}… ${p.seconds}s` + (p.seconds >= 30 ? '  (Ctrl+C to stop)' : '');
+  const render = () => {
+    if (!tty || !info) return;
+    info.seconds = Math.round((Date.now() - since) / 1000);
+    process.stdout.write('\r\x1b[2K' + c.dim(text(info)));
+    shown = true;
+  };
+  return {
+    update(p) {
+      if (!info) since = Date.now() - (p.seconds || 0) * 1000;
+      info = { ...p };
+      if (tty && !timer) timer = setInterval(render, 1000);
+      render();
+    },
+    clear() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      info = null;
+      if (shown) process.stdout.write('\r\x1b[2K');
+      shown = false;
+    },
+  };
+}
+
 function terminalAgent(cfg) {
   let lineOpen = false;
+  let atStart = true; // print the ∿ marker before each new piece of reply text
+  const status = statusLine(cfg.model.name);
+  const breakLine = () => {
+    status.clear();
+    if (lineOpen) process.stdout.write('\n');
+    lineOpen = false;
+    atStart = true;
+  };
   const agent = new Agent(cfg, {
     channel: 'terminal',
+    onProgress: (p) => status.update(p),
     onText: (t) => {
+      status.clear();
+      if (atStart) {
+        t = t.replace(/^\s+/, '');
+        if (!t) return;
+        process.stdout.write(c.acc('∿ '));
+        atStart = false;
+      }
       process.stdout.write(t);
       lineOpen = !t.endsWith('\n');
     },
     onTool: (name, args) => {
-      if (lineOpen) process.stdout.write('\n');
-      lineOpen = false;
+      breakLine();
       const s = name === 'run_shell' ? args.command : name === 'write_file' ? args.path : args.path || args.url || args.fact || args.name || '';
       console.log(c.dim('  → ') + c.acc(name) + c.dim(' ' + short(s, 100)));
     },
@@ -67,18 +119,17 @@ function terminalAgent(cfg) {
       const first = String(out).split('\n').filter(Boolean)[0] || '';
       console.log(c.dim('    ' + short(first, 100)));
     },
-    onNotice: (msg) => console.log(c.warn('  ! ' + msg)),
+    onNotice: (msg) => {
+      breakLine();
+      console.log(c.warn('  ! ' + msg));
+    },
     approve: async (tool, summary) => {
-      if (lineOpen) process.stdout.write('\n');
-      lineOpen = false;
+      breakLine();
       console.log(c.warn(`  ? ${tool} wants to run:`) + ' ' + c.bold(summary));
       return confirm(c.warn('    allow?'), false);
     },
   });
-  agent.afterReply = () => {
-    if (lineOpen) process.stdout.write('\n');
-    lineOpen = false;
-  };
+  agent.afterReply = () => breakLine();
   return agent;
 }
 
@@ -149,7 +200,6 @@ export async function repl(cfg) {
       continue;
     }
     ctrl = new AbortController();
-    process.stdout.write(c.acc('∿ '));
     try {
       await agent.run(text, ctrl.signal);
     } catch (e) {

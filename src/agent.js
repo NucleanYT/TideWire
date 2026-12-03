@@ -91,7 +91,7 @@ export class Agent {
       const messages = [{ role: 'system', content: systemPrompt(this.cfg, this.noTools) }, ...this.history];
       let res;
       try {
-        res = await chat(this.cfg.model, messages, this.noTools ? null : toolSchemas(), { onText: this.opts.onText, signal });
+        res = await chat(this.cfg.model, messages, this.noTools ? null : toolSchemas(), { onText: this.opts.onText, onProgress: this.opts.onProgress, signal });
       } catch (e) {
         if (e instanceof NoToolsError && !this.noTools) {
           this.noTools = true;

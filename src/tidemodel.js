@@ -210,7 +210,12 @@ export async function installTidewireModel(cfg, { sizeKey } = {}) {
       if (tools === false) throw new Error('this Ollama version cannot use tools with it');
       build = { ...size, base: trained };
     } catch (e) {
-      console.log(c.warn(`  the trained model isn't usable here (${e.message.split('\n')[0]}), using Qwen 2.5 Coder instead`));
+      const unpublished = /does not exist|not found|manifest|401|404/i.test(e.message);
+      console.log(
+        unpublished
+          ? c.dim('  the fine-tuned version isn\'t published yet, using Qwen 2.5 Coder instead')
+          : c.warn(`  the fine-tuned model isn't usable here (${e.message.split('\n')[0]}), using Qwen 2.5 Coder instead`)
+      );
     }
   }
   if (build === size) {
