@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidewire — local agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: confident open-source dev tool, terse and a little playful.
+   IDEA: a terminal that renders its own 3D logo in ASCII, and you can drive it.
+   PICTURE: a live ASCII shape you drag, hover (code lens), click (ripple) and reshape; the terminal controls it too.
+   COLOUR and TYPE: off-white / near-black fields, one vermilion accent; Geist + Geist Mono.
+   LAYOUT: split floating top bar (spy indicator, command menu, docs drawer), full-bleed hero, live terminal, features, log, CTA, footer. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fafaf9,#0b0b0d);--bg2:light-dark(#f1f1ef,#121215);
+--ink:light-dark(#0e0e10,#ecebe8);--mute:light-dark(#57575e,#9d9da5);
+--line:light-dark(rgba(14,14,16,.12),rgba(236,235,232,.12));
+--glass:light-dark(rgba(255,255,255,.66),rgba(26,26,30,.58));
+--acc:light-dark(#f2401f,#ff5a3c);--term:#0e0e11;--termink:#e9e8e4;
+--sans:"Geist",ui-sans-serif,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+.band{padding:clamp(56px,8vw,112px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,48px);line-height:1.05}
+h3{font-size:19px;line-height:1.3;letter-spacing:-.01em}
+p{margin:0}
+code{overflow-wrap:anywhere;font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:8px}
+kbd{font:500 12px var(--mono);padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.ic{width:18px;height:18px;flex:none}
+
+/* split top bar */
+.top{position:fixed;inset:14px max(2vw,12px) auto;z-index:50;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;pointer-events:none}
+.pill{pointer-events:auto;position:relative;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px;border-radius:999px;background:var(--glass);border:1px solid var(--line);
+ -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 8px 24px -16px rgba(0,0,0,.35);transition:box-shadow .3s}
+.top.scrolled .pill{box-shadow:0 14px 34px -14px rgba(0,0,0,.45)}
+.brand{justify-self:start;padding:0 16px 0 7px;gap:10px;font-weight:600;font-size:17px;letter-spacing:-.02em}
+.mark{width:36px;height:36px;border-radius:50%;background:var(--acc);display:grid;place-items:center;color:#111;flex:none}
+.mark svg{width:22px;height:22px}
+.nav{overflow:hidden}
+.nav .ind{position:absolute;left:0;top:5px;height:40px;width:0;border-radius:999px;background:var(--line);opacity:0;transition:transform .4s cubic-bezier(.3,.7,.2,1),width .4s cubic-bezier(.3,.7,.2,1),opacity .25s}
+.nav::after{content:"";position:absolute;left:22px;right:22px;bottom:3px;height:2px;border-radius:2px;background:var(--acc);transform-origin:left;transform:scaleX(var(--p,0))}
+.nav a,.nav button{position:relative;z-index:1;display:flex;align-items:center;height:40px;padding:0 15px;border-radius:999px;border:0;background:none;text-decoration:none;font-size:15px;color:var(--mute);transition:color .2s}
+.nav a:hover,.nav button:hover,.nav a[aria-current=true]{color:var(--ink)}
+.acts{justify-self:end}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;text-decoration:none;font-weight:500;font-size:15px;white-space:nowrap;transition:transform .15s,background .2s}
+.btn:hover{background:var(--line)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--acc);border-color:transparent;color:#111}
+.btn.pri:hover{filter:brightness(1.07)}
+.acts .btn{min-height:40px;padding:0 14px;border-color:transparent}
+.acts .srch{color:var(--mute)}.acts .srch:hover{color:var(--ink)}
+.menu{display:none;width:40px;height:40px;border-radius:50%;border:0;background:transparent;place-items:center}
+.sheet{position:fixed;top:76px;right:max(2vw,12px);z-index:49;display:none;flex-direction:column;gap:2px;min-width:230px;padding:8px;border-radius:24px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 20px 40px -20px rgba(0,0,0,.4)}
+.sheet a,.sheet button{padding:12px 16px;border-radius:14px;text-decoration:none;border:0;background:none;text-align:left;font-size:16px}
+.sheet a:hover,.sheet button:hover{background:var(--line)}
+.sheet.open{display:flex}
+@media(max-width:1180px){.srch .sl,.srch kbd{display:none}.acts .srch{padding:0;width:40px}}
+@media(max-width:1100px){.acts .gh{display:none}}
+@media(max-width:940px){.nav a,.nav button{padding:0 11px}}
+@media(max-width:820px){.top{grid-template-columns:1fr auto}.nav{display:none}.menu{display:grid}.srch .sl,.srch kbd{display:none}.acts .srch{padding:0;width:40px}}
+
+/* hero */
+.hero{position:relative;min-height:min(880px,100svh);display:flex;align-items:center;padding:clamp(84px,14vh,120px) max(5vw,16px) clamp(40px,8vh,96px);overflow:hidden;border-bottom:1px solid var(--line)}
+.stage{position:absolute;inset:0;cursor:grab;touch-action:pan-y;-webkit-mask-image:linear-gradient(90deg,transparent var(--fade,20%),#000 calc(var(--fade,20%) + 110px));mask-image:linear-gradient(90deg,transparent var(--fade,20%),#000 calc(var(--fade,20%) + 110px))}
+.stage.grab{cursor:grabbing}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.copy{position:relative;max-width:min(600px,46vw);width:100%;pointer-events:none}
+.copy>*{pointer-events:auto}
+.h1{position:relative;font-size:clamp(36px,min(6.4vw,9.2vh),76px);line-height:1.02;letter-spacing:-.045em}
+.anim>.real{visibility:hidden}.fx{position:absolute;inset:0;pointer-events:none}:not(.anim)>.fx{display:none}
+.g{color:var(--acc);font-family:var(--mono);font-weight:500}.g.d{color:var(--ink);opacity:.3}
+.lede{margin-top:clamp(12px,2.6vh,22px);font-size:clamp(16px,2.6vh,18px);color:var(--mute);max-width:52ch}
+.cmd{display:flex;align-items:center;gap:10px;margin-top:clamp(14px,3.4vh,30px);padding:6px 6px 6px 18px;border-radius:16px;background:var(--term);color:var(--termink);font:14px/1.4 var(--mono);max-width:520px;box-shadow:0 20px 40px -24px rgba(0,0,0,.5)}
+.cmd code{flex:1;white-space:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 0}
+.pr{color:#ff5a3c;user-select:none}
+.copybtn{flex:none;min-height:40px;padding:0 14px;border-radius:11px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);font:500 13px var(--sans);color:#e9e8e4}
+.copybtn:hover{background:rgba(255,255,255,.12)}
+.ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:clamp(10px,2vh,18px)}
+.facts{margin-top:clamp(10px,2.4vh,22px);font-size:14px;color:var(--mute)}
+@media(min-width:761px) and (max-height:660px){.facts{display:none}.hero{min-height:100svh}}
+.osnote{margin-top:8px;font-size:13.5px;color:var(--mute)}.osnote button{border:0;background:none;padding:4px 2px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:13.5px}
+.hctl{position:absolute;right:max(5vw,16px);bottom:26px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.seg{display:flex;gap:2px}
+.seg button,.pbtn{min-height:40px;padding:0 14px;border-radius:999px;border:0;background:transparent;font-size:14px;color:var(--mute)}
+.seg button:hover,.pbtn:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pbtn{width:40px;padding:0;display:grid;place-items:center;color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);padding:0 12px 0 6px}
+.hn{display:none}
+@media(max-width:1100px){.hint{display:none}.copy{max-width:min(600px,52vw)}}
+@media(max-width:760px){.hero{flex-direction:column;align-items:stretch;min-height:0;padding-top:100px;padding-bottom:0}
+ .copy{order:1;max-width:none}.stage{position:relative;order:2;height:360px;margin:12px calc(-1*max(5vw,16px)) 0;-webkit-mask-image:linear-gradient(180deg,transparent,#000 16%);mask-image:linear-gradient(180deg,transparent,#000 16%)}
+ .hctl{position:relative;order:3;right:auto;bottom:auto;margin:6px auto 28px;justify-content:center;border-radius:24px}
+ .hint{display:block;width:100%;text-align:center;padding:4px 0 2px}.hw{display:none}.hn{display:inline}}
+@media(max-width:400px){.seg button{padding:0 10px}}
+
+/* install terminal */
+.two{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(32px,5vw,72px);align-items:center}
+.sub{margin-top:18px;color:var(--mute);font-size:17px;max-width:46ch}
+.sub code{color:var(--ink);font-size:.92em;background:var(--line);padding:1px 6px;border-radius:6px}
+.tries{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.tries button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;font:14px var(--mono)}
+.tries button:hover{border-color:var(--acc);color:var(--acc)}
+.req{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:10px;font-size:15px}
+.req li{display:flex;gap:12px;align-items:baseline;padding-top:10px;border-top:1px solid var(--line)}
+.req b{font-weight:500;min-width:6.5em}.req span{color:var(--mute)}
+.term{background:var(--term);color:var(--termink);border-radius:20px;overflow:hidden;box-shadow:0 40px 70px -40px rgba(0,0,0,.55),0 0 0 1px var(--line);transition:box-shadow .2s}
+.term:focus-within{box-shadow:0 40px 70px -40px rgba(0,0,0,.55),0 0 0 2px #ff5a3c}
+.tbar{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-bottom:1px solid rgba(255,255,255,.08);flex-wrap:wrap}
+.dots{display:flex;gap:7px;margin-right:6px}.dots i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.16)}
+.dots i:first-child{background:#ff5a3c}
+.tabs{display:flex;gap:2px;flex:1;flex-wrap:wrap}
+.tab{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:#9d9da5;font-size:14px}
+.tab[aria-selected=true]{background:rgba(255,255,255,.1);color:#fff}
+.tbody{height:300px;overflow-y:auto;padding:18px 22px 6px;font:14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;scrollbar-width:thin;scrollbar-color:#333 transparent}
+.ln.cmt{color:#7f7f88}.ln.ai{color:#e9e8e4}.ln.out{color:#b5b4af}.ln.ok{color:#ff9a80}.ln.err{color:#ff7b72}.ln.you{color:#fff}
+.prompt{display:flex;align-items:center;gap:10px;padding:10px 22px 16px;font:14px var(--mono)}
+.prompt input{flex:1;height:36px;border:0;background:transparent;color:#fff;font:15px var(--mono);outline:none;caret-color:#ff5a3c}
+.prompt input::placeholder{color:#5f5f68}
+.cur{display:inline-block;width:.6em;height:1.15em;background:#ff5a3c;vertical-align:-.22em;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.prompt input{font-size:16px}.tbody{height:280px;font-size:13px}}
+
+/* features */
+.feats{background:var(--bg2);border-block:1px solid var(--line)}
+.fhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:20px 40px}
+.fhead p{color:var(--mute);max-width:40ch;font-size:17px}
+.fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(24px,3vw,48px);margin-top:48px}
+.f{padding:26px 0 30px;border-top:1px solid var(--line)}
+.f .glyph{font:500 15px var(--mono);color:var(--acc);display:block;margin-bottom:16px;white-space:pre}
+.f p{margin-top:8px;color:var(--mute);font-size:15.5px}
+@media(max-width:900px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+
+/* log */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.chips span{padding:8px 14px;border-radius:999px;border:1px solid var(--line);font-size:14px}
+.logbody{margin:0;padding:18px 20px 22px;height:330px;overflow:hidden;font:13.5px/1.55 var(--mono);display:flex;flex-direction:column;justify-content:flex-end;gap:7px}
+.row{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:12px;animation:in .35s ease-out}
+.row .t{color:#6f6f78}.row .k{color:#ff8a6e;min-width:6.5em}.row .x{color:#d9d8d3}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.note{margin-top:12px;font-size:13px;color:var(--mute)}
+@media(max-width:520px){.row{grid-template-columns:auto minmax(0,1fr)}.row .t{display:none}.logbody{height:360px}}
+
+/* cta + footer */
+.cta{background:var(--acc);color:#111}
+.cta .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:28px}
+.cta h2{font-size:clamp(36px,5.4vw,64px);letter-spacing:-.04em}
+.cta .cmd{margin:0;flex:0 1 520px}
+footer{padding:64px max(5vw,16px) 40px}
+.fcols{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:32px}
+.fcols h4{margin:0 0 12px;font-size:14px;font-weight:500;color:var(--mute)}
+.fcols ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.fcols ul a,.fcols ul button{display:inline-block;padding:5px 0;text-decoration:none;border:0;background:none;font-size:16px;text-align:left}
+.fcols ul a:hover,.fcols ul button:hover{color:var(--acc)}
+.fb p{margin-top:14px;color:var(--mute);font-size:15px;max-width:34ch}
+.legal{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute)}
+@media(max-width:760px){.fcols{grid-template-columns:repeat(2,minmax(0,1fr))}.fb{grid-column:1/-1}}
+
+/* command menu */
+.pal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.38);display:grid;justify-items:center;align-items:start;padding:12vh 14px 14px}
+.pal[hidden]{display:none}
+.palbox{width:min(600px,100%);background:var(--bg);border:1px solid var(--line);border-radius:22px;box-shadow:0 40px 80px -30px rgba(0,0,0,.6);overflow:hidden;animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-8px) scale(.98)}}
+.palin{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line);color:var(--mute)}
+.palin input{flex:1;height:58px;border:0;background:transparent;font:17px var(--sans);color:var(--ink);outline:none}
+#pall{list-style:none;margin:0;padding:8px;max-height:min(420px,58vh);overflow-y:auto}
+.grp{padding:10px 12px 4px;font-size:12.5px;color:var(--mute)}
+.it{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-radius:12px;cursor:pointer}
+.it[aria-selected=true]{background:var(--line)}
+.it small{color:var(--mute);font:12.5px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:22px 12px;color:var(--mute)}
+
+/* docs drawer */
+.scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:10px;right:10px;bottom:10px;z-index:71;width:min(540px,calc(100% - 20px));background:var(--bg);border:1px solid var(--line);border-radius:24px;display:flex;flex-direction:column;transform:translateX(calc(100% + 24px));transition:transform .38s cubic-bezier(.3,.7,.2,1);box-shadow:0 30px 80px -30px rgba(0,0,0,.55)}
+.drawer.on{transform:none}
+.dhead{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line)}
+.dtabs{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}
+.dtabs button{flex:none;min-height:40px;padding:0 13px;border-radius:999px;border:0;background:transparent;color:var(--mute);font-size:14px}
+.dtabs button.on{background:var(--line);color:var(--ink)}
+.x{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center}
+.dbody{position:relative;overflow-y:auto;padding:6px 22px 48px}
+.dbody section{padding-top:24px}
+.dbody h3{font-size:21px;margin-bottom:8px}
+.dbody p,.dbody li{color:var(--mute);font-size:15px}
+.dbody ol,.dbody ul{padding-left:20px;margin:10px 0;display:grid;gap:6px}
+.dbody li b,.dbody p b{color:var(--ink);font-weight:500}
+.dpre{position:relative;margin:12px 0 0;background:var(--term);color:var(--termink);border-radius:14px;padding:14px 16px;font:13.5px/1.65 var(--mono);overflow-x:auto;white-space:pre}
+.dpre .copybtn{position:absolute;top:8px;right:8px;min-height:34px}
+.ctable{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:8px}
+.ctable td{padding:10px 0;border-top:1px solid var(--line);vertical-align:top;color:var(--mute)}
+.ctable td:first-child{font:13px/1.5 var(--mono);color:var(--ink);padding-right:16px;white-space:nowrap}
+@media(max-width:520px){.ctable td{display:block}.ctable td:first-child{padding-bottom:0;white-space:normal}.ctable td+td{border:0;padding-top:2px}}
+.toast{position:fixed;left:50%;bottom:22px;z-index:90;transform:translate(-50%,20px);opacity:0;padding:12px 18px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:14px;pointer-events:none;transition:opacity .2s,transform .2s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.probe{color:var(--acc)}
+</style>
+</head>
+<body>
+<i class="probe" hidden></i>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2.5 13.5c2.4-4.6 4.8-4.6 7.2 0s4.8 4.6 7.2 0 3.6-3.4 4.6-2" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="top" id="top">
+  <button class="pill brand" data-go="home" aria-label="Tidewire, back to top"><span class="mark"><svg><use href="#i-wave"/></svg></span>Tidewire</button>
+  <nav class="pill nav" id="nav" aria-label="Sections">
+    <span class="ind" aria-hidden="true"></span>
+    <a href="#install" data-s="install">Install</a><a href="#features" data-s="features">Features</a><a href="#log" data-s="log">In action</a><button data-docs="quick">Docs</button>
+  </nav>
+  <div class="pill acts">
+    <button class="btn srch" data-pal aria-label="Open command menu"><svg class="ic"><use href="#i-search"/></svg><span class="sl">Search</span><kbd class="kmod">Ctrl K</kbd></button>
+    <a class="btn gh" href="https://github.com/NucleanYT/tidewire">GitHub</a>
+    <button class="btn pri" data-term>Try it</button>
+    <button class="menu" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg class="ic"><use href="#i-menu"/></svg></button>
+  </div>
+</div>
+<div class="sheet" id="sheet"><a href="#install">Install</a><a href="#features">Features</a><a href="#log">In action</a><button data-docs="quick">Docs</button><button data-pal>Command menu</button><a href="https://github.com/NucleanYT/tidewire">GitHub</a></div>
+
+<header class="hero" id="home">
+  <div class="stage" id="stage" aria-hidden="true"><canvas id="knot"></canvas></div>
+  <div class="copy">
+    <h1 class="h1" data-scr>The agent that actually gets things done.</h1>
+    <p class="lede">Tidewire runs on your own computer and actually does things: runs commands, sorts files, reads web pages and remembers what you tell it. Chat in the terminal or from your phone on Telegram. It asks before anything risky.</p>
+    <div class="cmd"><span class="pr">$</span><code class="oscmd"></code><button class="copybtn oscopy" data-copy="">Copy</button></div>
+    <p class="osnote" id="osnote"></p>
+    <div class="ctas"><button class="btn pri" data-term>Try the terminal</button><button class="btn" data-docs="quick">Read the docs</button></div>
+    <p class="facts">Open source (MIT) · Windows, Linux and macOS · no subscription, no account</p>
+  </div>
+  <div class="hctl" role="group" aria-label="Hero shape">
+    <div class="seg"><button data-shape="knot" aria-pressed="true">Knot</button><button data-shape="donut" aria-pressed="false">Donut</button><button data-shape="sphere" aria-pressed="false">Sphere</button><button data-shape="cube" aria-pressed="false">Cube</button></div>
+    <button class="pbtn" id="spinBtn" aria-label="Pause spin"><svg class="ic"><use href="#i-pause"/></svg></button>
+    <span class="hint"><span class="hw">Drag to spin · click for a ripple</span><span class="hn">Swipe sideways to spin · tap for a ripple</span></span>
+  </div>
+</header>
+
+<section class="band" id="install">
+  <div class="wrap two">
+    <div>
+      <h2 data-scr>Running in under a minute.</h2>
+      <p class="sub">Pick your system to see the real install. The terminal is live too: ask it anything, or tell it to <code>make the logo a cube</code>.</p>
+      <div class="tries" aria-label="Example commands"><button data-run="how do I use it with Groq?">how do I use it with Groq?</button><button data-run="turn the logo into a sphere and spin it fast">turn the logo into a sphere and spin it fast</button><button data-run="help">help</button><button data-run="cat config.json">cat config.json</button></div>
+      <ul class="req">
+        <li><b>Systems</b><span>Windows 10/11, Linux, macOS</span></li>
+        <li><b>Models</b><span>Local through Ollama, or a Groq, OpenRouter or OpenAI key</span></li>
+        <li><b>Needs</b><span>Node.js 20 or newer</span></li>
+      </ul>
+    </div>
+    <div class="term" id="term">
+      <div class="tbar">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="tabs" role="tablist" aria-label="Install method">
+          <button class="tab" role="tab" aria-selected="true" data-k="win">Windows</button>
+          <button class="tab" role="tab" aria-selected="false" data-k="lin">Linux / macOS</button>
+          <button class="tab" role="tab" aria-selected="false" data-k="npm">npm</button>
+        </div>
+        <button class="copybtn" id="tcopy">Copy</button>
+      </div>
+      <div class="tbody" id="tbody" role="log" aria-live="polite"></div>
+      <form class="prompt" id="tform" autocomplete="off"><span class="pr">$</span><input id="tin" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send" aria-label="Type a terminal command" placeholder="ask anything, or type help"></form>
+    </div>
+  </div>
+</section>
+
+<section class="band feats" id="features">
+  <div class="wrap">
+    <div class="fhead">
+      <h2 data-scr>A real assistant, on hardware you own.</h2>
+      <p>No dashboards to babysit. It does the task, tells you what it did, and asks before anything risky.</p>
+    </div>
+    <div class="fgrid" id="fgrid"></div>
+  </div>
+</section>
+
+<section class="band" id="log">
+  <div class="wrap two">
+    <div>
+      <h2 data-scr>Watch it work.</h2>
+      <p class="sub">Every action lands in a log you can read, follow live with <code>tidewire logs -f</code>, and undo file changes from. Use it with whichever model you like.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div>
+      <div class="term">
+        <div class="tbar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span style="font:13px var(--mono);color:#9d9da5;padding:11px 0">tidewire logs -f</span></div>
+        <div class="logbody" id="logbody"></div>
+      </div>
+      <p class="note">Example log, in the format the real app writes.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <h2>One line. Then it's yours.</h2>
+    <div class="cmd"><span class="pr">$</span><code class="oscmd"></code><button class="copybtn oscopy" data-copy="">Copy</button></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="fcols">
+      <div class="fb"><button class="brand" data-go="home" style="display:inline-flex;align-items:center;gap:10px;border:0;background:none;padding:0;font-weight:600;font-size:17px"><span class="mark"><svg><use href="#i-wave"/></svg></span>Tidewire</button>
+        <p>An open-source agent that lives on your computer and answers in your chats.</p></div>
+      <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="#features">Features</a></li><li><a href="#log">In action</a></li></ul></div>
+      <div><h4>Docs</h4><ul><li><button data-docs="quick">Quick start</button></li><li><button data-docs="cli">CLI commands</button></li><li><button data-docs="tg">Telegram</button></li><li><button data-docs="config">Config file</button></li><li><button data-docs="perms">Permissions</button></li></ul></div>
+      <div><h4>Shortcuts</h4><ul><li><a href="https://github.com/NucleanYT/tidewire">Source code</a></li><li><button data-pal>Command menu</button></li><li><button data-term>Terminal</button></li><li><button data-go="home">Back to top</button></li></ul></div>
+    </div>
+    <div class="legal"><span>MIT licensed</span><span><a href="https://github.com/NucleanYT/tidewire">github.com/NucleanYT/tidewire</a></span></div>
+  </div>
+</footer>
+
+<div class="pal" id="pal" hidden>
+  <div class="palbox" role="dialog" aria-modal="true" aria-label="Command menu">
+    <div class="palin"><svg class="ic"><use href="#i-search"/></svg><input id="palq" placeholder="Search sections, docs and actions" autocomplete="off" role="combobox" aria-controls="pall" aria-expanded="true"><kbd>Esc</kbd></div>
+    <ul id="pall" role="listbox" aria-label="Results"></ul>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Documentation" aria-hidden="true">
+  <div class="dhead">
+    <div class="dtabs" id="dtabs"><button data-d="quick" class="on">Quick start</button><button data-d="cli">CLI</button><button data-d="tg">Telegram</button><button data-d="config">Config</button><button data-d="perms">Permissions</button></div>
+    <button class="x" id="dclose" aria-label="Close docs"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dbody" id="dbody">
+    <section id="d-quick"><h3>Quick start</h3>
+      <ol><li><b>Install Node.js 20+</b> if you don't have it (<code>winget install OpenJS.NodeJS.LTS</code> on Windows, <code>sudo pacman -S nodejs npm</code> on Arch).</li><li><b>Install Tidewire</b> with the command for your system below.</li><li><b>Run <code>tidewire onboard</code></b> to pick a model, a name and a folder. For local models, install <a href="https://ollama.com/download">Ollama</a> and run <code>ollama pull qwen2.5:7b</code>.</li><li><b>Run <code>tidewire</code></b> and start chatting.</li></ol>
+      <p>You only install once. When a new version is out, Tidewire asks <b>Update now?</b> when you open it, then restarts straight into the chat. Or run <code>tidewire update</code>.</p>
+      <p><b>Windows</b> (PowerShell)</p>
+      <div class="dpre"><button class="copybtn" data-copy="irm https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.ps1 | iex">Copy</button>irm https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.ps1 | iex</div>
+      <p style="margin-top:14px"><b>Linux / macOS</b></p>
+      <div class="dpre"><button class="copybtn" data-copy="curl -fsSL https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.sh | sh">Copy</button>curl -fsSL https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.sh | sh</div>
+      <p style="margin-top:14px">If PowerShell says running scripts is disabled, type <code>tidewire.cmd</code> instead, or run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> once.</p>
+    </section>
+    <section id="d-cli"><h3>CLI commands</h3><p>In the chat itself: <code>/help</code>, <code>/clear</code>, <code>/memory</code>, <code>/exit</code>, and <code>/model</code> to switch model mid-conversation (pick a number, or type part of a name like <code>/model qwen</code>). Ctrl+C stops a reply.</p>
+      <table class="ctable"><tbody id="clirows"></tbody></table>
+    </section>
+    <section id="d-tg"><h3>Telegram</h3><p>Message Tidewire from your phone while it runs on your PC.</p>
+      <ol><li>In Telegram, message <b>@BotFather</b>, send <code>/newbot</code> and copy the token it gives you.</li><li>Run <code>tidewire onboard</code> and paste the token when asked.</li><li>Run <code>tidewire start</code>. It prints a 6-digit code: send it to your bot. From then on the bot only answers you.</li></ol>
+      <p>Before it runs a command or writes a file, the bot sends <b>Allow</b> and <b>Deny</b> buttons. Bot commands: <code>/model</code>, <code>/clear</code>, <code>/logs</code>, <code>/whoami</code>. Stop it with <code>tidewire stop</code>.</p>
+    </section>
+    <section id="d-config"><h3>Config file</h3><p>Lives at <code>~/.tidewire/config.json</code> (<code>C:\Users\you\.tidewire</code> on Windows). Change it by hand, with <code>tidewire config set</code>, or by running onboarding again.</p>
+      <div class="dpre" id="cfgpre"><button class="copybtn" id="cfgcopy">Copy</button></div>
+      <p style="margin-top:12px">To use Groq instead of Ollama: <code>provider</code> "openai", <code>baseUrl</code> "https://api.groq.com/openai/v1", your key in <code>apiKey</code>.</p>
+    </section>
+    <section id="d-perms"><h3>Permissions</h3><p>Every tool is set to one of three levels in the config.</p>
+      <ul><li><b>ask</b> waits for your yes, in the terminal or with Telegram buttons.</li><li><b>allow</b> runs straight away and is written to the log.</li><li><b>deny</b> never runs.</li></ul>
+      <p><b>run_shell</b> (PowerShell on Windows, bash elsewhere) and <b>write_file</b> start at ask. <b>read_file</b>, <b>list_dir</b>, <b>web_fetch</b>, <b>remember</b> and <b>read_skill</b> start at allow. File writes are backed up, so <code>tidewire undo &lt;id&gt;</code> restores the old version.</p>
+      <div class="dpre"><button class="copybtn" data-copy="tidewire config set permissions.run_shell ask">Copy</button>tidewire config set permissions.run_shell ask</div>
+    </section>
+  </div>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>ESC[c]);
+const isMac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
+$$('.kmod').forEach(k=>k.textContent=isMac?'⌘K':'Ctrl K');
+const REPO='https://github.com/NucleanYT/tidewire';
+const CMD={win:'irm https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.ps1 | iex',lin:'curl -fsSL https://raw.githubusercontent.com/NucleanYT/tidewire/main/install.sh | sh',npm:'npm install -g https://codeload.github.com/NucleanYT/tidewire/tar.gz/refs/heads/main'};
+const ua=navigator.userAgent||'';let OS=/Windows/i.test(ua)?'win':'lin';
+const ONE=()=>CMD[OS];
+function showOS(){$$('.oscmd').forEach(e=>e.textContent=CMD[OS]);$$('.oscopy').forEach(b=>b.dataset.copy=CMD[OS]);
+ const n=$('#osnote');n.textContent='';n.append(OS==='win'?'Windows PowerShell. ':'Linux and macOS. ');const b=document.createElement('button');b.textContent=OS==='win'?'Show the Linux / macOS command':'Show the Windows command';b.addEventListener('click',()=>{OS=OS==='win'?'lin':'win';showOS()});n.append(b)}
+showOS();
+
+/* content */
+const FEATS=[['[~/]','Runs on your machine','Files, keys and history stay on your PC. Use a local model through Ollama, or your own Groq, OpenRouter or OpenAI key.'],['<@>','Terminal or Telegram','Chat in any terminal, or pair a Telegram bot and message it from your phone.'],['{ m }','Remembers you','Long-term memory is a plain markdown file you can read and edit.'],['$_','Real system access','PowerShell or bash, files and web pages. Commands and file writes wait for your yes.'],['<-','Logs and undo','Every action is logged. File writes are backed up, so one command puts them back.'],['++','3D website skills','Comes with 8 tested skills (3D shapes, voxel waves, three.js, split top bars and more) that it copies instead of guessing. Add your own with a folder and a README.']];
+$('#fgrid').innerHTML=FEATS.map(f=>`<div class="f"><span class="glyph" aria-hidden="true">${esc(f[0])}</span><h3>${esc(f[1])}</h3><p>${esc(f[2])}</p></div>`).join('');
+$('#chips').innerHTML=['Terminal','Telegram','Ollama','Groq','OpenRouter','OpenAI','LM Studio'].map(c=>`<span>${esc(c)}</span>`).join('');
+const CLI=[['tidewire','Chat in the terminal (runs setup the first time).'],['tidewire run "<task>"','Do one task and exit.'],['tidewire onboard','Pick the model, name, folder and Telegram.'],['tidewire model [name]','Switch model. Inside the chat, type /model.'],['tidewire start · stop · status','Run in the background for Telegram.'],['tidewire logs -f','Show the action log and follow it live.'],['tidewire undo <id>','Put back a file it changed.'],['tidewire memory show · edit · clear','What it remembers about you.'],['tidewire skills','List the 8 built-in website skills and yours. Add one with: tidewire skills add <folder>.'],['tidewire check [folder]','Check a website folder for broken HTML, CSS/HTML mismatches, missing files and JS errors.'],['tidewire config set <key> <value>','Change a setting, e.g. permissions.run_shell allow.'],['tidewire doctor','Check Node, the model and Telegram.'],['tidewire update','Get the latest version. It also offers updates when you open it.'],['tidewire install-model','Build Tidewire\'s own coding and website model in Ollama. In the chat: /install-tidewire-model.']];
+$('#clirows').innerHTML=CLI.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+const CONFIG=`{
+  "assistantName": "Tidewire",
+  "model": {
+    "provider": "ollama",
+    "name": "qwen2.5:7b",
+    "baseUrl": "http://127.0.0.1:11434",
+    "apiKey": ""
+  },
+  "workdir": "~",
+  "permissions": {
+    "run_shell": "ask",
+    "write_file": "ask",
+    "read_file": "allow",
+    "list_dir": "allow",
+    "web_fetch": "allow",
+    "remember": "allow",
+    "read_skill": "allow"
+  },
+  "telegram": { "token": "", "ownerId": null }
+}`;
+$('#cfgpre').append(CONFIG);
+
+/* helpers */
+let locks=0,lastFocus=null;
+const lock=on=>{locks=Math.max(0,locks+(on?1:-1));document.documentElement.style.overflow=locks?'hidden':''};
+const go=id=>{const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:RM?'auto':'smooth',block:'start'})};
+const toastEl=$('#toast');
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');clearTimeout(toastEl._t);toastEl._t=setTimeout(()=>toastEl.classList.remove('on'),1700)}
+function flash(b,t){if(!b.dataset.label)b.dataset.label=b.textContent;b.textContent=t;clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=b.dataset.label},1400)}
+async function copyText(t,b){let ok=true;try{await navigator.clipboard.writeText(t)}catch(e){ok=false}const m=ok?'Copied':'Copy blocked here';b?flash(b,m):toast(ok?'Copied to clipboard':m)}
+
+/* top bar */
+const top=$('#top'),nav=$('#nav'),ind=$('.ind'),mb=$('#menuBtn'),sheet=$('#sheet');
+function onScroll(){top.classList.toggle('scrolled',scrollY>8);const m=document.documentElement.scrollHeight-innerHeight;nav.style.setProperty('--p',m>0?Math.min(1,scrollY/m):0)}
+addEventListener('scroll',onScroll,{passive:true});onScroll();
+const spyLinks=$$('.nav a[data-s]');let spyId='home';
+function moveInd(){const a=spyLinks.find(l=>l.dataset.s===spyId);spyLinks.forEach(l=>l.setAttribute('aria-current',String(l===a)));
+ if(!a){ind.style.opacity=0;return}ind.style.opacity=1;ind.style.width=a.offsetWidth+'px';ind.style.transform=`translateX(${a.offsetLeft}px)`}
+const spy=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){spyId=e.target.id;moveInd()}},{rootMargin:'-45% 0px -50% 0px'});
+['home','install','features','log'].forEach(id=>spy.observe(document.getElementById(id)));spy.observe($('footer'));
+const nro=new ResizeObserver(moveInd);nro.observe(nav);
+const closeSheet=()=>{sheet.classList.remove('open');mb.setAttribute('aria-expanded','false')};
+mb.addEventListener('click',()=>{const o=sheet.classList.toggle('open');mb.setAttribute('aria-expanded',String(o))});
+sheet.addEventListener('click',e=>{if(e.target.closest('a,button'))closeSheet()});
+document.addEventListener('click',e=>{if(sheet.classList.contains('open')&&!e.target.closest('#sheet,#menuBtn'))closeSheet()});
+
+/* scramble headings */
+const GL='<>/\\{}[]=+*#%_01;:$&!?';
+const rg=()=>esc(GL[Math.random()*GL.length|0]);
+$$('[data-scr]').forEach(h=>{const t=h.textContent;h.textContent='';h.setAttribute('aria-label',t);
+ const r=document.createElement('span');r.className='real';r.textContent=t;const fx=document.createElement('span');fx.className='fx';fx.setAttribute('aria-hidden','true');h.append(r,fx)});
+function scramble(h){if(RM)return;const txt=h.querySelector('.real').textContent,fx=h.querySelector('.fx');const my=(h._run=(h._run||0)+1);
+ const q=[...txt].map((c,i)=>{const s=Math.random()*10+i*.8;return{c,s,e:s+6+Math.random()*14}});let f=0;h.classList.add('anim');
+ const step=()=>{if(h._run!==my)return;let out='',done=0;for(const o of q){if(o.c===' '||f>=o.e){out+=esc(o.c);done++}else out+=f>=o.s?`<span class="g">${rg()}</span>`:`<span class="g d">${rg()}</span>`}
+  fx.innerHTML=out;f++;if(done<q.length)requestAnimationFrame(step);else h.classList.remove('anim')};step()}
+const scrambleAll=()=>$$('[data-scr]').forEach(scramble);
+const sio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){scramble(e.target);sio.unobserve(e.target)}}),{threshold:.6});
+
+/* ASCII engine */
+const cv=$('#knot'),ctx=cv.getContext('2d'),stage=$('#stage');
+const nrm=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return[v[0]/l,v[1]/l,v[2]/l]};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const NP=28800;
+const SHAPES={
+ knot(a){const cur=t=>[(2+.85*Math.cos(3*t))*Math.cos(2*t),(2+.85*Math.cos(3*t))*Math.sin(2*t),.85*Math.sin(3*t)];let k=0;
+  for(let i=0;i<720;i++){const t=i/720*Math.PI*2,c=cur(t),d=cur(t+1e-3),T=nrm([d[0]-c[0],d[1]-c[1],d[2]-c[2]]),N=nrm(cross(T,c)),B=cross(T,N);
+   for(let j=0;j<40;j++){const u=j/40*Math.PI*2,cu=Math.cos(u),su=Math.sin(u),nx=cu*N[0]+su*B[0],ny=cu*N[1]+su*B[1],nz=cu*N[2]+su*B[2];a.set([c[0]+.44*nx,c[1]+.44*ny,c[2]+.44*nz,nx,ny,nz],k);k+=6}}},
+ donut(a){let k=0;for(let i=0;i<360;i++){const u=i/360*Math.PI*2;for(let j=0;j<80;j++){const v=j/80*Math.PI*2,cv_=Math.cos(v),q=2.1+.95*cv_;
+  a.set([q*Math.cos(u),q*Math.sin(u),.95*Math.sin(v),cv_*Math.cos(u),cv_*Math.sin(u),Math.sin(v)],k);k+=6}}},
+ sphere(a){let k=0;for(let i=0;i<240;i++){const u=i/240*Math.PI*2;for(let j=0;j<120;j++){const v=((j+.5)/120-.5)*Math.PI,x=Math.cos(v)*Math.cos(u),y=Math.cos(v)*Math.sin(u),z=Math.sin(v);
+  a.set([2.6*x,2.6*y,2.6*z,x,y,z],k);k+=6}}},
+ cube(a){let k=0;const h=1.95;for(let f=0;f<6;f++){const ax=f>>1,s=f&1?-1:1,b=(ax+1)%3,c=(ax+2)%3;for(let i=0;i<80;i++)for(let j=0;j<60;j++){const p=[0,0,0],n=[0,0,0];
+  p[ax]=s*h;p[b]=(i/79*2-1)*h;p[c]=(j/59*2-1)*h;n[ax]=s;a.set([p[0],p[1],p[2],n[0],n[1],n[2]],k);k+=6}}}};
+const cache={};const geo=n=>cache[n]||(cache[n]=(()=>{const a=new Float32Array(NP*6);SHAPES[n](a);return a})());
+const G=new Float32Array(NP*6),GA=new Float32Array(NP*6);let GB=geo('knot');G.set(GB);let mt=1,shape='knot';
+const DEFRAMP='.,:-=+*o#%8@';let RAMP=DEFRAMP;
+let W=0,H=0,cw=7,chh=14,cols=0,rows=0,zb=null,lb=null,ink='#888',acc='#ff5a3c',fc=0;
+let ra=.55,rb=0,rc=0,tt=0,tx=0,ty=0,px=0,py=0,ux=0,uy=0,vx=0,vy=0,scan=-40,last=0,running=false,vis=true,spin=1,spinPrev=1;
+let mx=-1e4,my=-1e4,drag=null,kcx=0,kcy=0,kS=300;const ripples=[];
+function colors(){ink=getComputedStyle(document.body).color;acc=getComputedStyle($('.probe')).color;draw()}
+function size(){W=cv.clientWidth;H=cv.clientHeight;if(!W||!H)return;const dpr=Math.min(devicePixelRatio||1,2);
+ cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ const fs=W<600?10:12;ctx.font=`500 ${fs}px "Geist Mono", ui-monospace, monospace`;ctx.textBaseline='top';
+ cw=ctx.measureText('M').width||fs*.6;chh=Math.round(fs*1.22);cols=Math.max(1,Math.floor(W/cw));rows=Math.max(1,Math.floor(H/chh));
+ zb=new Float32Array(cols*rows);lb=new Float32Array(cols*rows);place();draw()}
+function place(){if(W>=760){const cr=$('.copy').getBoundingClientRect(),sr=cv.getBoundingClientRect();const left=Math.max(cr.right-sr.left+16,W*.4),avail=Math.max(160,W-left-W*.03);
+  kcx=left+avail/2;kcy=H*.5+6;kS=Math.max(180,Math.min((H-180)/.72,avail*1.15));stage.style.setProperty('--fade',Math.max(0,left-90)+'px')}
+ else{kcx=W/2;kcy=H*.52;kS=Math.min(H*1.05,W*.95);stage.style.removeProperty('--fade')}}
+const hsh=(i,t)=>{let h=Math.imul(i^Math.imul(t,374761393),2654435761);h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;return h>>>0};
+const gch=(i,t)=>GL[hsh(i,t)%GL.length];
+function angles(){ra=.55+.38*Math.sin(tt*.31)+ux+ty;rb=.32*Math.sin(tt*.23)+uy+tx}
+function draw(){if(!zb)return;fc++;zb.fill(0);
+ const cx=kcx,cy=kcy,f=kS*1.02,K=9;
+ const ca=Math.cos(ra),sa=Math.sin(ra),cb=Math.cos(rb),sb=Math.sin(rb),cc=Math.cos(rc),sc=Math.sin(rc),lx=-.45,ly=.62,lz=-.64;
+ for(let k=0;k<G.length;k+=6){const x0=G[k],y0=G[k+1],z=G[k+2],nx0=G[k+3],ny0=G[k+4],nz=G[k+5];
+  const x=x0*cc-y0*sc,y=x0*sc+y0*cc,nx=nx0*cc-ny0*sc,ny=nx0*sc+ny0*cc;
+  const y1=y*ca-z*sa,z1=y*sa+z*ca,ny1=ny*ca-nz*sa,nz1=ny*sa+nz*ca;
+  const x2=x*cb+z1*sb,z2=-x*sb+z1*cb,nx2=nx*cb+nz1*sb,nz2=-nx*sb+nz1*cb;
+  const oz=1/(z2+K),c=Math.floor((cx+f*x2*oz)/cw),r=Math.floor((cy-f*y1*oz)/chh);
+  if(c<0||c>=cols||r<0||r>=rows)continue;const i=r*cols+c;
+  if(oz>zb[i]){zb[i]=oz;lb[i]=nx2*lx+ny1*ly+nz2*lz}}
+ ctx.clearRect(0,0,W,H);
+ const bk=[[],[],[],[]],hot=[],ghost=[],L=RAMP.length,lr=W<600?58:88,lr2=lr*lr,tick=fc>>2;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const i=r*cols+c,X=c*cw,Y=r*chh,ex=X+cw/2-mx,ey=Y+chh/2-my,d2=ex*ex+ey*ey;
+  let fx=d2<lr2?1-d2/lr2:0;
+  for(const p of ripples){const qx=X-p.x,qy=Y-p.y,dd=Math.abs(Math.sqrt(qx*qx+qy*qy)-p.rad);if(dd<24)fx=Math.max(fx,(1-dd/24)*p.a)}
+  if(!zb[i]){if(fx>0&&hsh(i,tick)%100<fx*60)ghost.push(gch(i,tick),X,Y);continue}
+  const v=Math.max(0,Math.min(.999,(lb[i]+.35)/1.35)),ch=RAMP[v*L|0];
+  if(fx>.12||Math.abs(r-scan)<1.2||v>.94)hot.push(fx>.12?gch(i,tick):ch,X,Y);else bk[Math.min(3,v*4|0)].push(ch,X,Y)}
+ const al=[.2,.4,.66,.95];ctx.fillStyle=ink;
+ for(let q=0;q<4;q++){ctx.globalAlpha=al[q];const B=bk[q];for(let m=0;m<B.length;m+=3)ctx.fillText(B[m],B[m+1],B[m+2])}
+ ctx.fillStyle=acc;ctx.globalAlpha=.45;for(let m=0;m<ghost.length;m+=3)ctx.fillText(ghost[m],ghost[m+1],ghost[m+2]);
+ ctx.globalAlpha=1;for(let m=0;m<hot.length;m+=3)ctx.fillText(hot[m],hot[m+1],hot[m+2])}
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function frame(t){if(!vis){running=false;return}const dt=last?Math.min(.05,(t-last)/1000):0;last=t;
+ tt+=dt*spin;rc+=dt*.45*spin;
+ if(!drag){ux+=vx;uy+=vy;vx*=.94;vy*=.94}
+ tx+=(px-tx)*.05;ty+=(py-ty)*.05;angles();
+ if(mt<1){mt=Math.min(1,mt+dt/1.1);const e=ease(mt);for(let i=0;i<G.length;i++)G[i]=GA[i]+(GB[i]-GA[i])*e}
+ scan+=dt*16;if(scan>rows+40)scan=-40;
+ const mr=Math.hypot(W,H)*.9;for(let i=ripples.length-1;i>=0;i--){const p=ripples[i];p.rad+=dt*560;p.a=1-p.rad/mr;if(p.a<=0)ripples.splice(i,1)}
+ draw();requestAnimationFrame(frame)}
+function start(){if(RM||running)return;running=true;last=0;requestAnimationFrame(frame)}
+function wake(){if(RM){angles();draw()}else start()}
+function setShape(n){if(!SHAPES[n])return false;shape=n;GA.set(G);GB=geo(n);if(RM){G.set(GB);mt=1}else mt=0;
+ $$('[data-shape]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shape===n)));wake();return true}
+function setSpin(s){if(spin)spinPrev=spin;spin=s;const b=$('#spinBtn');b.innerHTML=`<svg class="ic"><use href="#i-${s?'pause':'play'}"/></svg>`;b.setAttribute('aria-label',s?'Pause spin':'Resume spin');wake()}
+const toggleSpin=()=>setSpin(spin?0:(spinPrev||1));
+function addRipple(x,y){if(RM)return;ripples.push({x:x??kcx,y:y??kcy,rad:0,a:1});if(ripples.length>5)ripples.shift();vy+=.05;wake()}
+const kio=new IntersectionObserver(es=>{vis=es[0].isIntersecting;if(vis)start()});kio.observe(cv);
+const kro=new ResizeObserver(()=>size());kro.observe(cv);
+addEventListener('pointermove',e=>{const rc_=cv.getBoundingClientRect();mx=e.clientX-rc_.left;my=e.clientY-rc_.top;px=(e.clientX/innerWidth-.5)*.5;py=(e.clientY/innerHeight-.5)*.35;if(RM)draw()},{passive:true});
+document.addEventListener('pointerout',e=>{if(!e.relatedTarget){mx=my=-1e4}});
+stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};stage.classList.add('grab');try{stage.setPointerCapture(e.pointerId)}catch(_){}});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.m+=Math.abs(dx)+Math.abs(dy);
+ uy+=dx*.009;ux+=dy*.009;vy=dx*.009;vx=dy*.009;if(RM){angles();draw()}});
+const endDrag=e=>{if(!drag)return;if(drag.m<6&&e.type==='pointerup'){const r=cv.getBoundingClientRect();addRipple(e.clientX-r.left,e.clientY-r.top)}drag=null;stage.classList.remove('grab')};
+stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
+$('#spinBtn').addEventListener('click',toggleSpin);
+const tmo=new MutationObserver(colors);tmo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',colors);
+
+/* terminal */
+const DONE=['ok','✓ ready. Type tidewire to start chatting'];
+const OB=[['c','tidewire onboard'],['out','Where should the AI model run? › On this computer with Ollama'],['ok','  ✓ found Ollama at http://127.0.0.1:11434'],['ok','  ✓ model: qwen2.5:7b'],DONE];
+const TABS={
+ win:[['cmt','# Windows PowerShell'],['c',CMD.win],['out','~~ installing Tidewire from github.com/NucleanYT/tidewire'],['out','added 1 package in 4s'],['ok','OK Tidewire is installed.'],...OB],
+ lin:[['cmt','# Linux and macOS'],['c',CMD.lin],['out','∿∿ installing Tidewire from github.com/NucleanYT/tidewire'],['out','added 1 package in 3s'],['ok','✓ installed 0.1.0'],...OB],
+ npm:[['cmt','# any system with Node.js 20+'],['c',CMD.npm],['out','added 1 package in 3s'],...OB]};
+const tb=$('#tbody'),tin=$('#tin'),tabs=$$('.tab');let tok=0,curTab=OS;const hist=[];let hi=0;
+if(/\.github\.io$/.test(location.hostname))tin.placeholder='type help to see commands';
+function out(s,cls='out'){const d=document.createElement('div');d.className='ln '+cls;d.textContent=s;tb.appendChild(d);tb.scrollTop=tb.scrollHeight;return d}
+function promptLine(s,cls='you'){const d=document.createElement('div');d.className='ln '+cls;const p=document.createElement('span');p.className='pr';p.textContent='$ ';const t=document.createElement('span');t.textContent=s;d.append(p,t);tb.appendChild(d);tb.scrollTop=tb.scrollHeight;return t}
+function selTab(k){curTab=k;tabs.forEach(x=>x.setAttribute('aria-selected',String(x.dataset.k===k)))}
+async function play(key,fresh){const my=++tok;selTab(key);if(fresh)tb.textContent='';
+ for(const [k,s] of TABS[key]){if(my!==tok)return;
+  if(k==='c'){const sp=promptLine('','');const c=document.createElement('span');c.className='cur';sp.after(c);
+   if(RM)sp.textContent=s;else for(let i=1;i<=s.length;i++){if(my!==tok){sp.textContent=s;c.remove();return}sp.textContent=s.slice(0,i);tb.scrollTop=tb.scrollHeight;await sleep(14+Math.random()*36)}
+   await sleep(RM?0:280);c.remove()}else{out(s,k);await sleep(RM?0:190)}}
+ if(my===tok&&fresh)out('# this terminal is live: ask anything, or type help','cmt')}
+tabs.forEach((b,i)=>{b.addEventListener('click',()=>play(b.dataset.k,true));
+ b.addEventListener('keydown',e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){const n=tabs[(i+d+tabs.length)%tabs.length];n.focus();n.click()}})});
+$('#tcopy').addEventListener('click',e=>copyText(TABS[curTab].filter(l=>l[0]==='c').map(l=>l[1]).join('\n'),e.currentTarget));
+const tio=new IntersectionObserver(es=>{if(es[0].isIntersecting){if(!tb.childElementCount)play(OS,true);tio.disconnect()}},{threshold:.35});tio.observe(tb);
+const HELP=[['<anything>','ask the Tidewire AI (it can also drive this page)'],['help','show this list'],['install win|linux|npm','replay an install'],['shape knot|donut|sphere|cube','reshape the logo up top'],['spin slow|normal|fast|stop','logo spin speed'],['ramp <chars> | ramp reset','characters the logo is drawn with'],['ripple','send a ripple through the logo'],['scramble','re-decode every headline'],['docs [quick|cli|tg|config|perms]','open the docs panel'],['goto home|install|features|log','scroll there'],['ls · cat · date · echo · clear','the usual']];
+const CMDN=['ask','help','install','shape','spin','ramp','ripple','scramble','docs','goto','ls','cat','whoami','date','echo','history','clear','tidewire'];
+const heroNote=()=>{const r=cv.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)out('  scroll up to see it','cmt')};
+function doCmd(raw){const s=raw.trim();promptLine(s);if(!s)return;hist.push(s);hi=hist.length;const [c0,...a]=s.split(/\s+/),c=c0.toLowerCase(),arg=a.join(' '),a0=(a[0]||'').toLowerCase();
+ switch(c){
+  case 'help':HELP.forEach(([n,d])=>out(n.padEnd(34)+d));break;
+  case 'install':{const k={win:'win',windows:'win',linux:'lin',lin:'lin',mac:'lin',macos:'lin',npm:'npm'}[a0||OS];if(!k)out('usage: install win|linux|npm','err');else play(k,false);break}
+  case 'shape':if(setShape(a0)){out(`✓ logo is now a ${a0}`,'ok');heroNote()}else out('usage: shape knot|donut|sphere|cube','err');break;
+  case 'spin':{const v={slow:.4,normal:1,fast:2.8,stop:0,start:1}[a0];if(v===undefined)out('usage: spin slow|normal|fast|stop','err');else{setSpin(v);out(`✓ spin ${a0}`,'ok');heroNote()}break}
+  case 'ramp':if(!arg)out(`ramp is "${RAMP}" (dim → bright)`);else if(a0==='reset'){RAMP=DEFRAMP;wake();out('✓ ramp reset','ok')}else{RAMP=arg.replace(/\s/g,'').slice(0,40)||DEFRAMP;wake();out(`✓ logo now drawn with "${RAMP}"`,'ok');heroNote()}break;
+  case 'ripple':addRipple();out(RM?'ripples are off with reduced motion':'✓ ripple sent','ok');heroNote();break;
+  case 'scramble':scrambleAll();out('✓ headlines re-decoded','ok');break;
+  case 'docs':openDocs(['quick','cli','tg','config','perms'].includes(a0)?a0:'quick');out('✓ docs opened','ok');break;
+  case 'goto':if(['home','install','features','log'].includes(a0)){go(a0);out(`→ ${a0}`)}else out('usage: goto home|install|features|log','err');break;
+  case 'ls':out('backups/  config.json  logs/  memory.md  skills/');break;
+  case 'cat':if(a0==='config.json'||a0==='config.yaml')CONFIG.split('\n').forEach(l=>out(l));else out(`cat: ${a[0]||''}: no such file`,'err');break;
+  case 'whoami':out('a visitor on the Tidewire website');break;
+  case 'ask':if(arg)askAI(arg);else out('usage: ask <question>','err');break;
+  case 'date':out(new Date().toString());break;
+  case 'echo':out(arg);break;
+  case 'history':hist.forEach((h,i)=>out(String(i+1).padStart(3)+'  '+h));break;
+  case 'clear':tok++;aiStop();tb.textContent='';break;
+  case 'sudo':out('nice try.','err');break;
+  case 'tidewire':if(a0==='logs'){go('log');out('→ following the log below')}else{out('tidewire 0.1.0 runs on your own computer, not in this page. Install it:','cmt');out(CMD[OS])}break;
+  default:askAI(s)}}
+$('#tform').addEventListener('submit',e=>{e.preventDefault();const v=tin.value;tin.value='';tok++;doCmd(v)});
+tin.addEventListener('keydown',e=>{
+ if(e.key==='ArrowUp'&&hist.length){e.preventDefault();hi=Math.max(0,hi-1);tin.value=hist[hi]}
+ else if(e.key==='ArrowDown'&&hist.length){e.preventDefault();hi=Math.min(hist.length,hi+1);tin.value=hist[hi]||''}
+ else if(e.key==='Tab'&&tin.value.trim()){const p=tin.value.trimStart().split(/\s+/);let opts=[];
+  if(p.length===1)opts=CMDN.filter(n=>n.startsWith(p[0].toLowerCase()));else if(p[0]==='shape')opts=Object.keys(SHAPES).filter(n=>n.startsWith(p[1]));else if(p[0]==='spin')opts=['slow','normal','fast','stop'].filter(n=>n.startsWith(p[1]));
+  if(opts.length){e.preventDefault();p[p.length-1]=opts[0];tin.value=p.join(' ')+' '}}});
+$('#term').addEventListener('click',e=>{if(!e.target.closest('button')&&!String(getSelection()))tin.focus({preventScroll:true})});
+function focusTerm(){go('install');setTimeout(()=>tin.focus({preventScroll:true}),RM?0:650)}
+
+/* real AI (Claude via the page's sample capability) */
+const AI_INFO=`You are the assistant in the live terminal on the Tidewire website. Tidewire is a real, open-source (MIT) AI agent: ${REPO}.
+Facts about Tidewire (only claim these):
+- Runs on the user's own computer: Windows 10/11, Linux, macOS. Needs Node.js 20+. Zero dependencies.
+- Install on Windows (PowerShell): ${CMD.win}
+- Install on Linux/macOS: ${CMD.lin}
+- Install anywhere with npm: ${CMD.npm}
+- Then "tidewire onboard" (choose model, name, working folder, optional Telegram) and "tidewire" to chat.
+- Models: Ollama locally (recommended: ollama pull qwen2.5:7b; models must support tool calling), or any OpenAI-compatible API: Groq (baseUrl https://api.groq.com/openai/v1), OpenRouter, OpenAI, LM Studio. A model without tool support can still chat but not act.
+- Channels: the terminal, and a Telegram bot (token from @BotFather, then "tidewire start" shows a 6-digit pairing code to send to the bot; it then only answers its owner and asks with Allow/Deny buttons). No other chat apps, no email or calendar integrations.
+- Agent tools: run_shell (PowerShell on Windows, bash elsewhere), read_file, write_file (backed up, undoable), list_dir, web_fetch, remember (saves to ~/.tidewire/memory.md), read_skill.
+- Permissions per tool: ask, allow or deny. run_shell and write_file default to ask.
+- Switch models any time without losing the conversation: /model in the chat (lists models, pick a number or type part of a name, e.g. /model qwen), tidewire model <name> on the command line, or /model in the Telegram bot. On OpenRouter the list shows only free models, tool-capable first.
+- Updates itself: when you open it and a newer version is on GitHub it asks "Update now?" and restarts into the chat; or run tidewire update. Setting autoUpdate: ask (default), always, off. You never need to rerun the installer.
+- Tidewire's own model: /install-tidewire-model in the chat (or tidewire install-model small|standard|large) downloads Qwen 2.5 Coder (3b ~1.9 GB, 7b ~4.7 GB, 14b ~9 GB) through Ollama and builds a model called "tidewire" whose main priority is coding and making websites, with Tidewire's personality and agent settings (bigger 16k context, steadier output), then switches to it. On it, Tidewire writes complete files with no placeholders, builds each website in its own folder (plain HTML/CSS/JS, or Vite for React etc.), checks its code and offers to open the site in the browser. It is a customised open model, not trained from scratch. Needs Ollama installed and running. Works standalone too: ollama run tidewire.
+- Commands: tidewire, tidewire run "<task>", onboard, model [name], update, install-model, check [folder], start [--foreground], stop, status, logs [-f] [-n N], undo <id>, memory show|edit|clear, skills list|add <folder>|remove <name>, config show|path|get|set, doctor.
+- Files live in ~/.tidewire: config.json, memory.md, logs/actions.jsonl, backups/, skills/.
+- Built-in website skills (version 0.1.8+): site-starter (base page every site starts from), split-top-bar (three floating frosted-glass pills, section highlight, phone menu), ascii-3d (spinning knot/donut/sphere/cube in text characters), voxel-wave (3D wave of blocks), three-js-hero (WebGL crystal with particles via three.js, with a fallback), css-3d-cube (drag to spin), tilt-cards (3D tilt + scroll fade-in), typing-terminal (types commands line by line). The AI copies their tested code and only changes text, links and colours. List them with tidewire skills.
+- Automatic website checks: after the AI writes a site, Tidewire checks the files (tags, ids, links, missing files, CSS/HTML class names, JS syntax) and sends problems back to the model to fix, up to 2 rounds. Run it yourself with tidewire check <folder>; turn off with tidewire config set checks false.
+- Replies stream live with a status line (waiting, thinking, writing index.html...), and a model that stops responding times out with a clear message instead of hanging.
+- If PowerShell blocks scripts, use tidewire.cmd or run Set-ExecutionPolicy -Scope CurrentUser RemoteSigned.
+Rules: you are a demo inside a web page and cannot touch the visitor's computer. You can change this page with your tools (logo shape, spin, characters, ripple, scrolling, docs panel, install replay); use them when asked for something visual, then say in a few words what you did. Reply in plain text for a terminal: no markdown, no asterisks, no headings, no tables. Keep it under 110 words. Put any command on its own line. Reply in the visitor's language. If you don't know, say so.`;
+let aiCtl=null;const aiHist=[];let sampleP=null;
+const getSample=()=>sampleP||(sampleP=(window.claude&&typeof window.claude.use==='function')?window.claude.use('sample').catch(()=>null):Promise.resolve(null));
+function aiStop(){if(aiCtl){aiCtl.abort();aiCtl=null}}
+const AI_TOOLS=[
+ {name:'set_shape',description:'Change the 3D ASCII logo at the top of the page.',inputSchema:{type:'object',properties:{shape:{type:'string',enum:['knot','donut','sphere','cube']}},required:['shape']},execute:({shape})=>({ok:setShape(String(shape))})},
+ {name:'set_spin',description:'Set how fast the logo spins.',inputSchema:{type:'object',properties:{speed:{type:'string',enum:['stop','slow','normal','fast']}},required:['speed']},execute:({speed})=>{const v={slow:.4,normal:1,fast:2.8,stop:0}[speed];if(v===undefined)throw new Error('unknown speed');setSpin(v);return{ok:true}}},
+ {name:'set_characters',description:'Set the characters the logo is drawn with, ordered dim to bright (e.g. "01" or ".:-=+*#%@"). Use "reset" for the default.',inputSchema:{type:'object',properties:{chars:{type:'string'}},required:['chars']},execute:({chars})=>{RAMP=chars==='reset'?DEFRAMP:(String(chars).replace(/\s/g,'').slice(0,40)||DEFRAMP);wake();return{ok:true,ramp:RAMP}}},
+ {name:'ripple',description:'Send a ripple of scrambled code through the logo.',inputSchema:{type:'object',properties:{}},execute:()=>{addRipple();return{ok:true}}},
+ {name:'scroll_to',description:'Scroll the page to a section.',inputSchema:{type:'object',properties:{section:{type:'string',enum:['home','install','features','log']}},required:['section']},execute:({section})=>{go(section);return{ok:true}}},
+ {name:'open_docs',description:'Open the docs panel at a page.',inputSchema:{type:'object',properties:{page:{type:'string',enum:['quick','cli','tg','config','perms']}},required:['page']},execute:({page})=>{openDocs(page);return{ok:true}}},
+ {name:'replay_install',description:'Replay the install animation in this terminal for a system.',inputSchema:{type:'object',properties:{system:{type:'string',enum:['win','lin','npm']}},required:['system']},execute:({system})=>{if(!TABS[system])throw new Error('unknown system');setTimeout(()=>play(system,false),50);return{ok:true}}}];
+const clean=t=>String(t||'').replace(/\*\*|__|`{1,3}|^#+\s*/gm,'');
+async function askAI(q){
+ aiStop();const ctl=new AbortController();aiCtl=ctl;
+ const line=out('thinking…','cmt');const cur=document.createElement('span');cur.className='cur';line.append(cur);
+ const sample=await getSample();
+ if(ctl.signal.aborted)return;
+ if(!sample){line.className='ln err';line.textContent='The AI chat only works on the claude.ai version of this page. Built-in commands still work: type help.';aiCtl=null;return}
+ const msgs=[{role:'user',content:AI_INFO},{role:'assistant',content:'Understood.'},...aiHist.slice(-12),{role:'user',content:q}];
+ let shown='';
+ try{
+  const r=await sample(msgs,{modelTier:'quick',cache:false,signal:ctl.signal,tools:AI_TOOLS,onText:({text})=>{if(!text||text==='Thinking...')return;shown=clean(text);line.className='ln ai';line.textContent=shown;tb.scrollTop=tb.scrollHeight}});
+  const txt=clean(r&&r.text)||shown||'(no reply)';line.className='ln ai';line.textContent=txt;tb.scrollTop=tb.scrollHeight;
+  aiHist.push({role:'user',content:q},{role:'assistant',content:txt});
+ }catch(e){
+  if(ctl.signal.aborted||(e&&e.name==='AbortError')){line.className='ln cmt';line.textContent=shown?shown+' [stopped]':'(stopped)';return}
+  line.className='ln err';
+  const code=e&&e.code;
+  line.textContent=code==='not_granted'?'AI access wasn\'t allowed here. Built-in commands still work: type help.':code==='rate_limited'?'Too many questions at once. Wait a minute and try again.':'AI error: '+((e&&e.message)||'something went wrong');
+ }finally{if(aiCtl===ctl)aiCtl=null}}
+
+/* live log */
+const EV=[['list_dir','~/Downloads','done'],['run_shell','Get-ChildItem ~/Downloads | Sort-Object Length -Descending | Select -First 5','done'],['remember','prefers short answers','done'],['write_file','~/roblox-scripts/README.md (412 bytes)','done'],['web_fetch','https://ollama.com/library/qwen2.5','done'],['run_shell','Remove-Item ~/Desktop/old-builds -Recurse','denied'],['read_file','~/notes/todo.md','done'],['run_shell','git -C ~/projects/vux status --short','done'],['write_file','~/notes/todo.md (233 bytes)','done'],['list_dir','~/Pictures/Screenshots','done']];
+const lg=$('#logbody');let ei=0,logVis=false;
+const stamp=()=>new Date().toTimeString().slice(0,8);
+async function addRow(typed){const [k,x,st]=EV[ei++%EV.length];const r=document.createElement('div');r.className='row';
+ const t=document.createElement('span');t.className='t';t.textContent=stamp();const kk=document.createElement('span');kk.className='k';kk.textContent=k;const xx=document.createElement('span');xx.className='x';
+ r.append(t,kk,xx);lg.appendChild(r);while(lg.children.length>10)lg.firstElementChild.remove();const s=(st==='denied'?'⨯ denied  ':'✓ ')+x;
+ if(!typed){xx.textContent=s;return}for(let i=1;i<=s.length;i++){xx.textContent=s.slice(0,i);await sleep(12)}}
+for(let i=0;i<(RM?8:5);i++)addRow(false);
+const lio=new IntersectionObserver(es=>{logVis=es[0].isIntersecting});lio.observe(lg);
+if(!RM)(async()=>{for(;;){await sleep(1500+Math.random()*900);if(logVis&&!document.hidden)await addRow(true)}})();
+
+/* docs drawer */
+const dr=$('#drawer'),scrim=$('#scrim'),db=$('#dbody'),dtb=$$('#dtabs button');let drOpen=false;dr.inert=true;
+function markTab(id){dtb.forEach(b=>b.classList.toggle('on',b.dataset.d===id))}
+function openDocs(sec){if(!drOpen){drOpen=true;lastFocus=document.activeElement;dr.inert=false;dr.setAttribute('aria-hidden','false');dr.classList.add('on');scrim.classList.add('on');lock(true);setTimeout(()=>$('#dclose').focus({preventScroll:true}),50)}
+ const lastS=db.querySelector('section:last-child');lastS.style.minHeight=(db.clientHeight-12)+'px';const el=document.getElementById('d-'+(sec||'quick'));if(el){db.scrollTo({top:Math.max(0,el.offsetTop-6),behavior:RM?'auto':'smooth'});markTab(sec||'quick')}}
+function closeDocs(){if(!drOpen)return;drOpen=false;dr.classList.remove('on');scrim.classList.remove('on');dr.inert=true;dr.setAttribute('aria-hidden','true');lock(false);if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
+$('#dclose').addEventListener('click',closeDocs);scrim.addEventListener('click',closeDocs);
+dtb.forEach(b=>b.addEventListener('click',()=>openDocs(b.dataset.d)));
+db.addEventListener('scroll',()=>{let id='quick';for(const s of db.querySelectorAll('section'))if(s.offsetTop-40<=db.scrollTop)id=s.id.slice(2);markTab(id)},{passive:true});
+$('#cfgcopy').addEventListener('click',e=>copyText(CONFIG,e.currentTarget));
+
+/* command menu */
+const pal=$('#pal'),pq=$('#palq'),pl=$('#pall');let sel=0,pvis=[];
+const ITEMS=[
+ {g:'Go to',t:'Top',k:'home hero logo',run:()=>go('home')},{g:'Go to',t:'Install',k:'quick start terminal',run:()=>go('install')},
+ {g:'Go to',t:'Features',k:'what it does',run:()=>go('features')},{g:'Go to',t:'In action',k:'log activity',run:()=>go('log')},
+ {g:'Actions',t:'Copy install command',k:'windows linux powershell curl',s:'for your system',run:()=>copyText(ONE(),null)},{g:'Actions',t:'Ask the AI',k:'chat question terminal',run:focusTerm},{g:'Actions',t:'Open the terminal',k:'shell prompt type commands',run:focusTerm},
+ {g:'Actions',t:'Re-decode headlines',k:'scramble effect',run:scrambleAll},
+ {g:'Logo',t:'Shape: knot',k:'3d ascii',run:()=>setShape('knot')},{g:'Logo',t:'Shape: donut',k:'3d ascii torus',run:()=>setShape('donut')},
+ {g:'Logo',t:'Shape: sphere',k:'3d ascii ball',run:()=>setShape('sphere')},{g:'Logo',t:'Shape: cube',k:'3d ascii box',run:()=>setShape('cube')},
+ {g:'Logo',t:'Pause or resume spin',k:'stop rotate',run:toggleSpin},{g:'Logo',t:'Send a ripple',k:'wave effect',run:()=>{go('home');setTimeout(()=>addRipple(),RM?0:500)}},
+ {g:'Docs',t:'Quick start',k:'getting started onboard',run:()=>openDocs('quick')},{g:'Docs',t:'CLI commands',k:'shell reference undo logs doctor',run:()=>openDocs('cli')},
+ {g:'Docs',t:'Telegram setup',k:'phone bot botfather pair',run:()=>openDocs('tg')},{g:'Docs',t:'Config file',k:'json settings model groq api key',run:()=>openDocs('config')},{g:'Docs',t:'Permissions',k:'ask allow deny safety',run:()=>openDocs('perms')}];
+function renderPal(){const q=pq.value.trim().toLowerCase();pvis=ITEMS.filter(it=>!q||q.split(/\s+/).every(w=>(it.g+' '+it.t+' '+(it.k||'')).toLowerCase().includes(w)));
+ sel=Math.min(sel,Math.max(0,pvis.length-1));
+ if(!pvis.length){pl.innerHTML='<li class="empty">No matches. Try “docs” or “shape”.</li>';pq.removeAttribute('aria-activedescendant');return}
+ let h='',g='';pvis.forEach((it,i)=>{if(it.g!==g){g=it.g;h+=`<li class="grp" role="presentation">${esc(g)}</li>`}h+=`<li class="it" role="option" id="po${i}" data-i="${i}" aria-selected="${i===sel}"><span>${esc(it.t)}</span>${it.s?`<small>${esc(it.s)}</small>`:''}</li>`});
+ pl.innerHTML=h;pq.setAttribute('aria-activedescendant','po'+sel);const a=document.getElementById('po'+sel);if(a)a.scrollIntoView({block:'nearest'})}
+function openPal(){if(!pal.hidden)return;if(drOpen)closeDocs();lastFocus=document.activeElement;pal.hidden=false;lock(true);pq.value='';sel=0;renderPal();pq.focus()}
+function closePal(){if(pal.hidden)return;pal.hidden=true;lock(false);if(lastFocus&&lastFocus.focus)lastFocus.focus({preventScroll:true})}
+function palRun(i){const it=pvis[i];if(!it)return;closePal();it.run()}
+pq.addEventListener('input',()=>{sel=0;renderPal()});
+pq.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();sel=(sel+1)%Math.max(1,pvis.length);renderPal()}else if(e.key==='ArrowUp'){e.preventDefault();sel=(sel-1+pvis.length)%Math.max(1,pvis.length);renderPal()}else if(e.key==='Enter'){e.preventDefault();palRun(sel)}});
+pl.addEventListener('click',e=>{const li=e.target.closest('.it');if(li)palRun(+li.dataset.i)});
+pl.addEventListener('pointermove',e=>{const li=e.target.closest('.it');if(li&&+li.dataset.i!==sel){sel=+li.dataset.i;pl.querySelectorAll('.it').forEach(x=>x.setAttribute('aria-selected',String(+x.dataset.i===sel)))}});
+pal.addEventListener('click',e=>{if(e.target===pal)closePal()});
+
+/* global wiring */
+document.addEventListener('keydown',e=>{
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();pal.hidden?openPal():closePal();return}
+ if(e.key==='Escape'){if(!pal.hidden)closePal();else if(drOpen)closeDocs();else if(sheet.classList.contains('open')){closeSheet();mb.focus()}return}
+ if(e.key==='/'&&pal.hidden&&!drOpen&&!e.target.closest('input,textarea,[contenteditable]')){e.preventDefault();openPal()}});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-go],[data-docs],[data-pal],[data-term],[data-shape],[data-run],[data-copy]');if(!t)return;
+ if(t.dataset.copy!==undefined)copyText(t.dataset.copy,t);
+ else if(t.dataset.go)go(t.dataset.go);else if(t.dataset.docs)openDocs(t.dataset.docs);else if(t.hasAttribute('data-pal'))openPal();
+ else if(t.hasAttribute('data-term'))focusTerm();else if(t.dataset.shape)setShape(t.dataset.shape);
+ else if(t.dataset.run){tok++;doCmd(t.dataset.run);tin.focus({preventScroll:true})}});
+
+/* go */
+colors();size();
+document.fonts.ready.then(()=>{size();colors();moveInd();$$('[data-scr]').forEach(h=>sio.observe(h))});
+}
+</script>
+</body>
+</html>
