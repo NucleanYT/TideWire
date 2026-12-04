@@ -4,9 +4,10 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { systemPrompt } from '../src/agent.js';
-import { makeToolDefs, toolSchemas } from '../src/tools.js';
+import { makeToolDefs, toolSchemas, skillList } from '../src/tools.js';
 import { SITE_TYPES, PALETTES } from './sites.mjs';
 import { QA, PERSONA, BUGFIX, MISC } from './conversations.mjs';
+import { AGENTIC, IDENTITY_QA, SKILL_SITES } from './agentic.mjs';
 
 const OUT = fileURLToPath(new URL('./tidewire-coder.jsonl', import.meta.url));
 
@@ -25,8 +26,10 @@ const USERS = [
 ];
 const DATES = ['Mon Mar 02 2026', 'Fri Jun 12 2026', 'Wed Sep 23 2026', 'Sun Nov 08 2026', 'Tue Dec 01 2026'];
 
-function env(u) {
-  return { osName: u.os, hostname: u.host, workdir: u.home, date: pick(DATES), memory: '', skills: [] };
+// the built-in skills, as the real system prompt lists them (only the ones shipped with Tidewire)
+const SKILLS = skillList().filter((s) => s.builtin);
+function env(u, withSkills = false) {
+  return { osName: u.os, hostname: u.host, workdir: u.home, date: pick(DATES), memory: '', skills: withSkills ? SKILLS : [] };
 }
 const cfgFor = () => ({ assistantName: 'Tidewire', workdir: '~', model: { provider: 'ollama', name: 'tidewire' } });
 const toolsFor = (u) => toolSchemas(makeToolDefs(u.os === 'Windows'));
@@ -125,7 +128,7 @@ function siteConversations() {
   const out = [];
   for (const [type, briefs] of Object.entries(BRIEFS)) {
     for (const brief of briefs) {
-      for (const ask of [...brief.ask, ...brief.ask]) {
+      for (const ask of brief.ask) {
         const u = pick(USERS);
         const pal = /dark/i.test(ask) ? pick(PALETTES.filter((p) => p.dark)) : /light/i.test(ask) ? pick(PALETTES.filter((p) => !p.dark)) : pick(PALETTES);
         const font = pick(FONTS);
@@ -172,11 +175,11 @@ function siteConversations() {
   return out;
 }
 
-function wrap(convs, withTools = true) {
+function wrap(convs, withTools = true, withSkills = true) {
   return convs.map((c) => {
     const u = pick(USERS);
     const msgs = c(u);
-    return { messages: [{ role: 'system', content: systemPrompt(cfgFor(), !withTools, env(u)) }, ...msgs], tools: withTools ? toolsFor(u) : undefined };
+    return { messages: [{ role: 'system', content: systemPrompt(cfgFor(), !withTools, env(u, withSkills)) }, ...msgs], tools: withTools ? toolsFor(u) : undefined };
   });
 }
 
@@ -184,11 +187,33 @@ function wrap(convs, withTools = true) {
 const ctx = { call, assistantCalls, toolResult, join, openCmd, pick };
 const all = [
   ...siteConversations(),
+  ...wrap(SKILL_SITES(ctx)),
+  ...wrap(AGENTIC(ctx)),
+  ...wrap(IDENTITY_QA(ctx)),
+  ...wrap(IDENTITY_QA(ctx)),
   ...wrap(BUGFIX(ctx)),
   ...wrap(MISC(ctx)),
   ...wrap(PERSONA(ctx)),
   ...wrap(QA(ctx)),
 ];
+
+// keep conversations short enough for training (MAX_SEQ in the notebook is 14336 tokens), and keep
+// only every other long one so training stays around an hour on a free T4
+const rawTokens = (x) => {
+  let n = JSON.stringify(x.tools || []).length;
+  for (const m of x.messages) {
+    n += (m.content || '').length;
+    for (const tc of m.tool_calls || []) n += JSON.stringify(tc.function).length;
+  }
+  return n / 3.2;
+};
+let longSeen = 0;
+const before = all.length;
+for (let i = 0; i < all.length; i++) {
+  const t = rawTokens(all[i]);
+  if (t > 13500 || (t > 11000 && longSeen++ % 2 === 1)) all.splice(i--, 1);
+}
+if (before > all.length) console.log(`left out ${before - all.length} of the longest conversations`);
 
 // shuffle
 for (let i = all.length - 1; i > 0; i--) {

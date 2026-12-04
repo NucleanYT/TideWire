@@ -7,7 +7,7 @@ The `tidewire` model is Qwen 2.5 Coder fine-tuned on Tidewire's own conversation
 
 1. Runtime → Change runtime type → **T4 GPU**
 2. Key icon → add a secret named `HF_TOKEN` with your Hugging Face *write* token, turn on notebook access
-3. Runtime → **Run all** (about 40–60 minutes)
+3. Runtime → **Run all** (about 1 hour 20 minutes)
 
 It uploads a GGUF to `https://huggingface.co/<you>/tidewire-coder-7b-GGUF`, which Ollama can run directly.
 
@@ -19,6 +19,8 @@ It uploads a GGUF to `https://huggingface.co/<you>/tidewire-coder-7b-GGUF`, whic
 | `tidewire-coder.jsonl` | The training data: one conversation per line, Hugging Face chat format with tool calls |
 | `make-dataset.mjs` | Rebuilds the data: `node training/make-dataset.mjs` |
 | `sites.mjs` | Website templates used in the examples (all complete and working) |
+| `agentic.mjs` | Version 2: moving/opening files with run_shell, saying no to made-up tools, checking before claiming work, which model it is, recovering from errors |
+| `skillsites.mjs` | Version 2: websites built from the installed skills (read_skill → write_file) |
 | `conversations.mjs` | Hand-written coding Q&A, bug fixes, personality and safety examples |
 
 The data uses Tidewire's real system prompt and tool definitions, so the model is trained on exactly what it sees at runtime. Every JavaScript file in it passes `node --check`.
