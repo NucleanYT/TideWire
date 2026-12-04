@@ -4,7 +4,7 @@
 //   <tool_call>{"name": "...", "arguments": {...}}</tool_call>            (Qwen, Hermes)
 //   <xml><name>write_file</name><arguments><path>a</path><content><![CDATA[...]]></content></arguments></xml>
 //   <function=write_file><parameter=path>a</parameter>...</function>     (Qwen3-Coder)
-//   a reply that is only {"name": "...", "arguments": {...}} (optionally in a ```json block)
+//   a JSON call anywhere: {"name": "...", "arguments": {...}}, bare, in ```json or in <tools>…</tools>
 // Only names of real tools are accepted, and an unfinished call is left alone.
 
 function jsonCall(text, names) {
@@ -26,6 +26,24 @@ function jsonCall(text, names) {
   }
   if (!names.has(name) || !args || typeof args !== 'object') return null;
   return { name, args };
+}
+
+/** Index just past the } that closes the { at i (strings respected), or -1 if it never closes. */
+function jsonEnd(text, i) {
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let j = i; j < text.length; j++) {
+    const ch = text[j];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return j + 1;
+  }
+  return -1;
 }
 
 /** Reads <key>value</key> pairs (values may be CDATA) one after another. */
@@ -88,6 +106,25 @@ export function extractTextToolCalls(content, toolNames) {
 
   for (const m of text.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g)) add(jsonCall(m[1], names), m.index, m.index + m[0].length);
 
+  // a JSON call anywhere, bare or wrapped: <tools>{…}</tools>, <tool>…, ```json …```
+  for (const m of text.matchAll(/\{\s*"(?:name|function|tool)"\s*:/g)) {
+    const stop = jsonEnd(text, m.index);
+    if (stop < 0) continue; // unfinished
+    const call = jsonCall(text.slice(m.index, stop), names);
+    if (!call) continue;
+    let start = m.index;
+    let end = stop;
+    const before = text.slice(0, start).match(/(?:<([A-Za-z_][\w-]*)>|```(?:json)?)\s*$/);
+    if (before) {
+      const close = text.slice(end).match(before[1] ? new RegExp(`^\\s*</${before[1]}>`) : /^\s*```/);
+      if (close) {
+        start -= before[0].length;
+        end += close[0].length;
+      }
+    }
+    add(call, start, end);
+  }
+
   for (const m of text.matchAll(/<name>\s*([\w-]+)\s*<\/name>\s*<arguments>([\s\S]*?)<\/arguments>/g)) {
     if (!names.has(m[1])) continue;
     const args = xmlArgs(m[2]);
@@ -111,11 +148,6 @@ export function extractTextToolCalls(content, toolNames) {
     const args = {};
     for (const p of m[2].matchAll(/<parameter=([\w-]+)>\n?([\s\S]*?)\n?<\/parameter>/g)) args[p[1]] = p[2];
     add({ name: m[1], args }, m.index, m.index + m[0].length);
-  }
-
-  if (!calls.length) {
-    const t = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/, '$1').trim();
-    if (t.startsWith('{') && t.endsWith('}')) add(jsonCall(t, names), 0, text.length);
   }
 
   if (!calls.length) return { content: text, calls };

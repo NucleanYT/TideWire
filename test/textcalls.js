@@ -61,4 +61,16 @@ check('not flagged when files were written this request', falseClaim(lie, { wrot
 check('not flagged for answers without a path ("I created index.html earlier")', falseClaim('I created index.html and styles.css earlier.', { wrote: 0 }, () => false) === '', '');
 check('URLs and /commands are not paths', same(mentionedPaths('see https://openrouter.ai/api/v1 or type /model tidewire'), []), mentionedPaths('see https://openrouter.ai/api/v1 or type /model tidewire'));
 
+r = x('<tools>\n{"name": "read_skill", "arguments": {"name": "site-starter"}}\n</tools>', NAMES);
+check('<tools>{…}</tools> wrapper (seen from the trained model)', r.calls.length === 1 && r.calls[0].name === 'read_skill' && r.calls[0].args.name === 'site-starter' && r.content === '', r);
+
+r = x('Let me grab the starter.\n{"name": "read_skill", "arguments": {"name": "split-top-bar"}} and then build.', NAMES);
+check('JSON call in the middle of text', r.calls.length === 1 && r.calls[0].args.name === 'split-top-bar' && r.content.startsWith('Let me grab') && r.content.includes('and then build'), r);
+
+r = x('{"name": "write_file", "arguments": {"path": "a.html", "content": "<p>{\\"x\\": \\"}\\"}</p>"}}', NAMES);
+check('braces and quotes inside strings do not break the JSON scan', r.calls.length === 1 && r.calls[0].args.content === '<p>{"x": "}"}</p>', r);
+
+r = x('{"name": "write_file", "arguments": {"path": "a.html", "content": "<html', NAMES);
+check('unfinished JSON call is left alone', r.calls.length === 0, r);
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

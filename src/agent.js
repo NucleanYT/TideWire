@@ -16,7 +16,7 @@ const MAX_STEPS = 16;
  */
 function hideTextCalls(onText) {
   if (!onText) return null;
-  const MARK = /<tool_call>|<xml>|<name>|<function=/;
+  const MARK = /<tool_call>|<tools?>|<function_call>|<xml>|<name>|<function=|\{\s*"(?:name|function|tool)"\s*:/;
   let buf = '';
   let shown = '';
   let hidden = false;

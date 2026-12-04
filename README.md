@@ -92,7 +92,7 @@ Small and free models make mistakes: a heading closed with the wrong tag, CSS cl
 
 It checks HTML tags and attributes, duplicate ids, links to sections and files that don't exist, CSS braces, class names the HTML and CSS disagree on, ids and classes the JavaScript looks for, and JavaScript syntax. Run it yourself with `tidewire check my-site`, or turn it off with `tidewire config set checks false`.
 
-**Tool calls written as text.** Some models (small ones, and fine-tunes like the trained Tidewire model) sometimes write a tool call as plain text, for example `<tool_call>{…}</tool_call>` or `<xml><name>write_file</name><arguments>…`, instead of using the proper tool-call field. Tidewire spots these and runs them like normal tool calls (only for its own tools, and only when the call is complete), so files still get written instead of being pasted into the chat.
+**Tool calls written as text.** Some models (small ones, and fine-tunes like the trained Tidewire model) sometimes write a tool call as plain text, for example `<tool_call>{…}</tool_call>`, `<tools>{…}</tools>`, a bare `{"name": …}` or `<xml><name>write_file</name><arguments>…`, instead of using the proper tool-call field. Tidewire spots these and runs them like normal tool calls (only for its own tools, and only when the call is complete), so files still get written instead of being pasted into the chat.
 
 **Made-up work is caught.** If a reply says it created something at a path that doesn't exist and no file was written, Tidewire tells you and asks the model to actually do it. If the model still doesn't, you're told plainly that nothing on your computer changed.
 
