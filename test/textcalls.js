@@ -43,4 +43,12 @@ check('ordinary text is not mistaken for a call', r.calls.length === 0 && r.cont
 r = x('{"name": "Crumbs", "arguments": "none"}', NAMES);
 check('JSON that is not a tool call stays text', r.calls.length === 0, r);
 
+// the system prompt names the real model, so small models stop claiming to be GPT-4
+const { systemPrompt } = await import('../src/agent.js');
+const base = { assistantName: 'Tidewire', workdir: '~' };
+let sp = systemPrompt({ ...base, model: { provider: 'ollama', name: 'tidewire:latest' } }, false, { memory: '', skills: [] });
+check('system prompt names the tidewire model (Ollama, Qwen 2.5 Coder)', sp.includes('"tidewire"') && sp.includes('Qwen 2.5 Coder') && sp.includes('through Ollama') && sp.includes('Never claim to be a different model'), sp.slice(0, 400));
+sp = systemPrompt({ ...base, model: { provider: 'openai', name: 'qwen/qwen3-coder:free', baseUrl: 'https://openrouter.ai/api/v1' } }, false, { memory: '', skills: [] });
+check('system prompt names an OpenRouter model', sp.includes('"qwen/qwen3-coder:free"') && sp.includes('through OpenRouter') && !sp.includes("Tidewire's own model"), sp.slice(0, 400));
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

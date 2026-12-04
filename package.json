@@ -1,6 +1,6 @@
 {
   "name": "tidewire",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "An open-source AI agent that runs on your own computer: chat in the terminal or Telegram, and it runs commands, edits files and remembers things, asking before anything risky.",
   "type": "module",
   "bin": {

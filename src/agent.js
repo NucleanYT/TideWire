@@ -68,6 +68,16 @@ export function systemPrompt(cfg, noTools, env = {}) {
     `Today is ${env.date || new Date().toDateString()}. Default working directory: ${env.workdir || resolveUserPath(cfg.workdir || '~')}.`,
     'Be concise, friendly and practical. Reply in the language the user writes in.',
   ];
+  // Small models make up who made them ("I'm GPT-4") unless told, so say which model this really is.
+  const m = cfg.model || {};
+  const modelName = String(m.name || '').replace(/:latest$/, '');
+  if (modelName) {
+    const where = m.provider === 'ollama' ? 'locally on this computer through Ollama' : /openrouter\.ai/i.test(m.baseUrl || '') ? 'through OpenRouter' : 'through an online API';
+    const about = modelName === 'tidewire' ? " (Tidewire's own model, built on Alibaba's open Qwen 2.5 Coder)" : '';
+    lines.push(
+      `The AI model answering right now is "${modelName}"${about}, running ${where}. If the user asks what model you are or who made you, say exactly that. Never claim to be a different model or made by a different company (for example GPT-4, ChatGPT, OpenAI, Claude or Gemini) unless that is the model named here.`
+    );
+  }
   if (noTools) {
     lines.push('This model cannot use tools, so you can only chat. If the user asks you to act on the computer, tell them which commands to run themselves.');
   } else {
