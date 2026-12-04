@@ -24,7 +24,10 @@ function jsonCall(text, names) {
       return null;
     }
   }
-  if (!names.has(name) || !args || typeof args !== 'object') return null;
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return null;
+  // a tool Tidewire doesn't have (models invent move_file, open_browser…): still return it, so the
+  // model gets told which tools exist instead of the call being shown as text and nothing happening
+  if (!names.has(name) && !(typeof name === 'string' && /^[a-z][a-z0-9_]{2,40}$/.test(name) && ('arguments' in o || 'parameters' in o))) return null;
   return { name, args };
 }
 

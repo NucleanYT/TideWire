@@ -35,7 +35,10 @@ r = x('<xml><name>write_file</name><arguments><path>a.html</path><content><![CDA
 check('unfinished call is left as text', r.calls.length === 0 && r.content.includes('<xml>'), r);
 
 r = x('<tool_call>{"name": "delete_everything", "arguments": {}}</tool_call>', NAMES);
-check('unknown tool name is ignored', r.calls.length === 0, r);
+check('made-up tool is passed on (so the model is told it does not exist)', r.calls.length === 1 && r.calls[0].name === 'delete_everything', r);
+
+r = x('Sure:\n```json\n{"name": "move_file", "arguments": {"path":"C:\\\\Users\\\\me\\\\Crumbl", "new_path":"C:\\\\Users\\\\me\\\\Downloads"}}\n```\nThis will move it.', NAMES);
+check('made-up move_file in a ```json block (seen from the trained model)', r.calls.length === 1 && r.calls[0].name === 'move_file' && r.calls[0].args.new_path === 'C:\\Users\\me\\Downloads' && !r.content.includes('```'), r);
 
 r = x('Use JSON like {"name": "x"} in your config, and <name>Bob</name> is a tag.', NAMES);
 check('ordinary text is not mistaken for a call', r.calls.length === 0 && r.content.startsWith('Use JSON'), r);

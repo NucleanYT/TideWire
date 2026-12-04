@@ -161,7 +161,10 @@ export async function execute(name, args, ctx) {
   const def = TOOL_DEFS.find((t) => t.name === name);
   const summary = summarize(name, args);
   const id = log.newId();
-  if (!def) return { output: `Unknown tool "${name}".` };
+  if (!def) {
+    const shell = process.platform === 'win32' ? 'PowerShell: Move-Item, Copy-Item, Rename-Item, New-Item, Start-Process' : 'mv, cp, mkdir, xdg-open/open';
+    return { output: `There is no tool called "${name}". The only tools are: ${TOOL_DEFS.map((t) => t.name).join(', ')}. To move, copy, rename or open files, call run_shell with a command (${shell}).` };
+  }
 
   const level = cfg.permissions?.[name] || 'ask';
   if (level === 'deny') {

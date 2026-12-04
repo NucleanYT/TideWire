@@ -24,6 +24,7 @@ function decide(messages, hasTools, model) {
     if (messages.some((m) => m.role === 'user' && /liar/.test(m.content))) return { content: 'I built the site in /nowhere/tidewire-site/index.html, all done!' };
     return { content: "Sorry, I didn't actually create anything yet." };
   }
+  if (u.includes('move it')) return { content: '```json\n{"name": "move_file", "arguments": {"path": "a", "new_path": "b"}}\n```' };
   if (u.includes('tools wrapper')) return { content: '<tools>\n{"name": "list_dir", "arguments": {"path": "."}}\n</tools>' };
   if (u.includes('json call')) return { content: JSON.stringify({ name: 'write_file', arguments: { path: 'crumbl/index.html', content: '<!DOCTYPE html>\n<title>Crumbl</title>\n' } }) };
   if (u.includes('fake build')) return { content: 'I built a new website in /nowhere/tidewire-site: index.html, styles.css and script.js.' };
@@ -176,6 +177,8 @@ check('write_file allowed writes file', fs.readFileSync(path.join(WORK, 'notes.t
 // shell
 r = await cli(['run', 'xml tag question']);
 check('text that only looks like a tool call is still shown in full', r.out.includes('In XML you can write <name>Bob</name> for a name tag.'), r.out);
+r = await cli(['run', 'move it please']);
+check('a made-up tool gets a helpful "no such tool, use run_shell" answer', r.out.includes('move_file') && r.out.includes('There is no tool called') && r.out.includes('Done.'), r.out);
 r = await cli(['run', 'tools wrapper please'], [['allow?', 'y']]);
 check('<tools>{json}</tools> call is run and hidden from the screen', r.out.includes('list_dir') && r.out.includes('Done.') && !r.out.includes('<tools>') && !r.out.includes('{"name"'), r.out);
 r = await cli(['run', 'json call please'], [['allow?', 'y']]);
