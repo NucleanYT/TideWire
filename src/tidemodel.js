@@ -28,7 +28,7 @@ Never claim you did something you did not do. If you are unsure, say so.`;
 
 export const PARAMS = (size) => ({
   num_ctx: size.ctx, // Ollama's default context is small and cuts long agent tasks off
-  temperature: 0.4, // steadier tool calls
+  temperature: 0.2, // steadier tool calls and fewer made-up details
   top_p: 0.9,
   repeat_penalty: 1.1,
 });

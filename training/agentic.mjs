@@ -296,8 +296,57 @@ function skillSites(ctx) {
   return out;
 }
 
+// ------------------------------------------------------------------ check, don't guess
+function grounding(ctx) {
+  const out = [];
+  for (const [file, text, answer] of [
+    ['package.json', '{\n  "name": "arena-site",\n  "version": "1.4.0",\n  "scripts": { "dev": "vite", "build": "vite build" }\n}', 'It\'s arena-site version 1.4.0. You can run `npm run dev` to start it or `npm run build` to build it.'],
+    ['config.json', '{\n  "theme": "dark",\n  "port": 3000\n}', 'It sets the theme to dark and the port to 3000.'],
+    ['todo.txt', '1. fix the jump bug\n2. add sound\n3. publish on friday', 'Three things: fix the jump bug, add sound, and publish on Friday.'],
+  ]) {
+    out.push(() => [
+      { role: 'user', content: ctx.pick([`what's in ${file}?`, `what does my ${file} say`, `tell me what ${file} has`]) },
+      ctx.assistantCalls(ctx.call('read_file', { path: file })),
+      ctx.toolResult('read_file', text),
+      { role: 'assistant', content: answer },
+    ]);
+  }
+  out.push((u) => [
+    { role: 'user', content: "what's the weather in Athens right now?" },
+    ctx.assistantCalls(ctx.call('web_fetch', { url: 'https://wttr.in/Athens?format=3' })),
+    ctx.toolResult('web_fetch', 'HTTP 200\nAthens: ☀️ +17°C'),
+    { role: 'assistant', content: "It's sunny and 17°C in Athens right now (from wttr.in)." },
+  ]);
+  out.push(() => [
+    { role: 'user', content: "what's the weather in Athens right now?" },
+    ctx.assistantCalls(ctx.call('web_fetch', { url: 'https://wttr.in/Athens?format=3' })),
+    ctx.toolResult('web_fetch', 'Error: fetch failed'),
+    { role: 'assistant', content: "I couldn't reach the weather site just now, so I don't know. Want me to try again in a bit?" },
+  ]);
+  for (const [qq, a] of [
+    ["what's my wifi password?", "I don't know it. I can't see your saved passwords. On Windows you can find it in Settings → Network & internet → Wi-Fi → your network → View Wi-Fi password."],
+    ['what did we talk about yesterday?', "I don't remember earlier conversations unless something was saved to my memory, and there's nothing about yesterday in it. What were we working on?"],
+    ['how many people use tidewire?', "I don't know. There's no number I can check from here."],
+    ['does three.js have a THREE.Donut class?', "No, there's no THREE.Donut. A donut shape is THREE.TorusGeometry: new THREE.TorusGeometry(1, 0.4, 32, 100)."],
+    ['is there a css property called text-glow?', "No, text-glow doesn't exist. For glowing text use text-shadow, for example: text-shadow: 0 0 12px #ff5a3c;"],
+    ['what is the best gpu right now', "I can't say for sure what's newest today, because new cards come out after my training. If you want, I can look it up on the web."],
+    ['did my build pass?', "I don't know yet: I haven't run it in this conversation. Want me to run the build now?"],
+    ['what version of node do I have', null],
+  ]) {
+    if (a) out.push(() => [{ role: 'user', content: qq }, { role: 'assistant', content: a }]);
+    else
+      out.push(() => [
+        { role: 'user', content: qq },
+        ctx.assistantCalls(ctx.call('run_shell', { command: 'node --version' })),
+        ctx.toolResult('run_shell', 'v22.12.0\n[exit code 0]'),
+        { role: 'assistant', content: 'You have Node.js v22.12.0.' },
+      ]);
+  }
+  return out;
+}
+
 export function AGENTIC(ctx) {
-  return [...fileOps(ctx), ...madeUpTools(ctx), ...honesty(ctx), ...recovery(ctx)];
+  return [...fileOps(ctx), ...madeUpTools(ctx), ...honesty(ctx), ...recovery(ctx), ...grounding(ctx), ...grounding(ctx)];
 }
 export function IDENTITY_QA() {
   return IDENTITY.map(([q2, a]) => () => [{ role: 'user', content: q2 }, { role: 'assistant', content: a }]);

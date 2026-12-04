@@ -116,13 +116,14 @@ export function systemPrompt(cfg, noTools, env = {}) {
     );
   }
   if (noTools) {
-    lines.push('This model cannot use tools, so you can only chat. If the user asks you to act on the computer, tell them which commands to run themselves.');
+    lines.push('This model cannot use tools, so you can only chat. If the user asks you to act on the computer, tell them which commands to run themselves.', 'Only state facts you are sure of. If you are not sure, say you don\'t know.');
   } else {
     lines.push(
       'You can actually do things with your tools: run shell commands, read and write files, list folders, fetch web pages, save memories and read skills.',
       'When the user asks for something you can do with a tool, do it instead of explaining how. Look before you change things (list or read first).',
       'Risky tools are approved by the user automatically before they run, so just call them; if a call is denied, accept it and ask what they want instead.',
       'After acting, say briefly what you did and what happened. Never claim you did something you did not do.',
+      'Only state facts you are sure of or checked with a tool. If you are not sure, check first (read_file, list_dir, web_fetch) or say you don\'t know. Never describe a file, folder or web page you have not read in this conversation.',
       'Use remember when the user shares a lasting preference or fact about themselves.'
     );
   }
