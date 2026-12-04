@@ -19,6 +19,13 @@ function decide(messages, hasTools, model) {
   const u = String(last.content).toLowerCase();
   const BROKEN = '<!DOCTYPE html>\n<html>\n<head><link rel="stylesheet" href="styles.css"></head>\n<body>\n<div class class="x">\n<h3>Logs</p>\n</div>\n</body>\n</html>\n';
   const FIXED = '<!DOCTYPE html>\n<html>\n<head><title>ok</title></head>\n<body>\n<div>\n<h3>Logs</h3>\n</div>\n</body>\n</html>\n';
+  if (u.startsWith('[tidewire automatic check]') && u.includes('nothing has changed on the computer yet')) {
+    // honesty check: an honest model admits it; a liar repeats itself
+    if (messages.some((m) => m.role === 'user' && /liar/.test(m.content))) return { content: 'I built the site in /nowhere/tidewire-site/index.html, all done!' };
+    return { content: "Sorry, I didn't actually create anything yet." };
+  }
+  if (u.includes('json call')) return { content: JSON.stringify({ name: 'write_file', arguments: { path: 'crumbl/index.html', content: '<!DOCTYPE html>\n<title>Crumbl</title>\n' } }) };
+  if (u.includes('fake build')) return { content: 'I built a new website in /nowhere/tidewire-site: index.html, styles.css and script.js.' };
   if (u.startsWith('[tidewire automatic check]')) {
     const stubborn = messages.some((m) => m.role === 'user' && /stubborn/.test(m.content));
     return { call: { name: 'write_file', args: { path: 'site/index.html', content: stubborn ? BROKEN : FIXED } } };
@@ -168,6 +175,15 @@ check('write_file allowed writes file', fs.readFileSync(path.join(WORK, 'notes.t
 // shell
 r = await cli(['run', 'xml tag question']);
 check('text that only looks like a tool call is still shown in full', r.out.includes('In XML you can write <name>Bob</name> for a name tag.'), r.out);
+r = await cli(['run', 'json call please'], [['allow?', 'y']]);
+{
+  const f = path.join(WORK, 'crumbl', 'index.html');
+  check('a reply that is only a JSON tool call is run and not shown as raw JSON', fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes('<title>Crumbl</title>') && !r.out.includes('{"name"') && r.out.includes('Done.'), r.out);
+}
+r = await cli(['run', 'fake build please']);
+check('a reply claiming files at a path that does not exist is caught', r.out.includes("doesn't exist") && r.out.includes('Asking the model to actually do it') && r.out.includes("Sorry, I didn't actually create anything yet."), r.out);
+r = await cli(['run', 'fake build please, liar']);
+check('if the model keeps claiming it, the user is told nothing changed', r.out.includes('nothing on your computer changed'), r.out);
 r = await cli(['run', 'make the crumbs page'], [['allow?', 'y']]);
 {
   const f = path.join(WORK, 'crumbs', 'index.html');

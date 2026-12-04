@@ -94,6 +94,8 @@ It checks HTML tags and attributes, duplicate ids, links to sections and files t
 
 **Tool calls written as text.** Some models (small ones, and fine-tunes like the trained Tidewire model) sometimes write a tool call as plain text, for example `<tool_call>{…}</tool_call>` or `<xml><name>write_file</name><arguments>…`, instead of using the proper tool-call field. Tidewire spots these and runs them like normal tool calls (only for its own tools, and only when the call is complete), so files still get written instead of being pasted into the chat.
 
+**Made-up work is caught.** If a reply says it created something at a path that doesn't exist and no file was written, Tidewire tells you and asks the model to actually do it. If the model still doesn't, you're told plainly that nothing on your computer changed.
+
 Every model also gets coding rules: use only the facts you give it, follow your design instructions exactly, and keep names consistent across files (`tidewire config set focus general` turns them off).
 
 ## The Tidewire model

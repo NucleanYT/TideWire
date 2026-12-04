@@ -29,6 +29,16 @@ function hideTextCalls(onText) {
     push(chunk) {
       if (hidden) return;
       buf += chunk;
+      if (!shown) {
+        // a reply that is just a JSON tool call: {"name": "write_file", "arguments": …}
+        const head = buf.trimStart().replace(/^```(?:json)?\s*/, '');
+        if (/^\{\s*"(?:name|function|tool)"\s*:/.test(head)) {
+          hidden = true;
+          buf = '';
+          return;
+        }
+        if ((head === '' || '{"name"'.startsWith(head.replace(/\s+/g, '').slice(0, 7)) || buf.trimStart().startsWith('`')) && buf.length < 40) return; // wait until it's clear
+      }
       const m = buf.match(MARK);
       if (m) {
         hidden = true;
@@ -50,6 +60,33 @@ function hideTextCalls(onText) {
   };
 }
 const MAX_CHECK_ROUNDS = 2;
+
+// Small models sometimes describe work they never did ("I built the site in C:\Users\…\site") without
+// calling a single tool, often copying an earlier reply. If a reply claims it created something at a
+// path that doesn't exist, and nothing was written in this request, it's caught here.
+const CLAIMS_WRITE = /\bI(?:'ve| have)?\s+(?:just\s+|also\s+)?(?:built|created|wrote|written|made|saved|generated|put)\b/i;
+
+/** Absolute paths mentioned in a reply (Windows C:\…, ~/…, or /a/b…). */
+export function mentionedPaths(text) {
+  const t = String(text || '');
+  const out = [];
+  for (const m of t.matchAll(/[A-Za-z]:\\[^\s"'`<>|*?]*/g)) out.push(m[0]);
+  for (const m of t.matchAll(/(?:^|[\s(`"'])(~\/[^\s"'`<>()]+|\/[^\s"'`<>()/]+\/[^\s"'`<>()]+)/g)) out.push(m[1]);
+  return [...new Set(out.map((p) => p.replace(/[.,:;!?)\]'"`]+$/, '')).filter((p) => p.length > 3))];
+}
+
+/** What the reply claims that this request never did, or '' if it's fine. */
+export function falseClaim(text, did, exists = (p) => fs.existsSync(resolveUserPath(p))) {
+  if (did.wrote || !CLAIMS_WRITE.test(String(text || ''))) return '';
+  const missing = mentionedPaths(text).filter((p) => {
+    try {
+      return !exists(p);
+    } catch {
+      return false;
+    }
+  });
+  return missing.length ? `says it created ${missing[0]}, but that doesn't exist and no file was written` : '';
+}
 
 /** env lets the training-data generator build the prompt for another OS, folder or date. */
 export function systemPrompt(cfg, noTools, env = {}) {
@@ -145,7 +182,9 @@ export class Agent {
   async run(userText, signal) {
     this.history.push({ role: 'user', content: userText });
     const written = [];
+    const did = { tools: 0, wrote: 0 };
     let checkRounds = 0;
+    let honestyRounds = 0;
     // keep context small enough for local models
     if (this.history.length > 40) this.history = this.history.slice(-40);
     while (this.history.length && this.history[0].role !== 'user') this.history.shift();
@@ -173,6 +212,20 @@ export class Agent {
       stream?.end(res.content);
       this.history.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
       if (!res.toolCalls.length) {
+        // honesty check: the reply describes work that never happened in this request
+        const lie = this.noTools ? '' : falseClaim(res.content, did);
+        if (lie) {
+          if (honestyRounds < 1) {
+            honestyRounds++;
+            this.opts.onNotice?.(`that reply ${lie}. Asking the model to actually do it…`);
+            this.history.push({
+              role: 'user',
+              content: `[Tidewire automatic check] Your last reply ${lie} in this request. Nothing has changed on the computer yet. Do not describe work you have not done, and do not repeat earlier replies. Use the tools now (write_file to create files, run_shell to run commands) to really do what the user asked, then reply with a short, true summary. If you cannot do it, say so honestly.`,
+            });
+            continue;
+          }
+          this.opts.onNotice?.(`the model ${lie}, so nothing on your computer changed. Try again, or switch to a stronger model with /model.`);
+        }
         // automatic quality check of any website files written during this request
         const folders = this.cfg.checks === false ? [] : siteFolders(written);
         if (folders.length) {
@@ -204,6 +257,8 @@ export class Agent {
           signal,
         });
         this.opts.onToolResult?.(call.name, output);
+        did.tools++;
+        if (call.name === 'write_file' && /^Wrote /.test(output)) did.wrote++;
         if (call.name === 'write_file' && /^Wrote /.test(output)) written.push(resolveUserPath(call.args.path, resolveUserPath(this.cfg.workdir || '~')));
         this.history.push({ role: 'tool', id: call.id, name: call.name, content: output });
       }

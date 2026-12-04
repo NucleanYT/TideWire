@@ -51,4 +51,14 @@ check('system prompt names the tidewire model (Ollama, Qwen 2.5 Coder)', sp.incl
 sp = systemPrompt({ ...base, model: { provider: 'openai', name: 'qwen/qwen3-coder:free', baseUrl: 'https://openrouter.ai/api/v1' } }, false, { memory: '', skills: [] });
 check('system prompt names an OpenRouter model', sp.includes('"qwen/qwen3-coder:free"') && sp.includes('through OpenRouter') && !sp.includes("Tidewire's own model"), sp.slice(0, 400));
 
+// honesty check helpers
+const { falseClaim, mentionedPaths } = await import('../src/agent.js');
+const lie = 'I built a new website for Tidewire in C:\\Users\\Ιωάννης\\tidewire-site:\n- index.html\nI opened it with run_shell: Start-Process "C:\\Users\\Ιωάννης\\tidewire-site\\index.html"';
+check('finds the Windows paths in the real made-up reply', same(mentionedPaths(lie), ['C:\\Users\\Ιωάννης\\tidewire-site', 'C:\\Users\\Ιωάννης\\tidewire-site\\index.html']), mentionedPaths(lie));
+check('made-up build at a missing path is flagged', /doesn't exist/.test(falseClaim(lie, { wrote: 0 }, () => false)), falseClaim(lie, { wrote: 0 }, () => false));
+check('not flagged when the path really exists', falseClaim(lie, { wrote: 0 }, () => true) === '', '');
+check('not flagged when files were written this request', falseClaim(lie, { wrote: 1 }, () => false) === '', '');
+check('not flagged for answers without a path ("I created index.html earlier")', falseClaim('I created index.html and styles.css earlier.', { wrote: 0 }, () => false) === '', '');
+check('URLs and /commands are not paths', same(mentionedPaths('see https://openrouter.ai/api/v1 or type /model tidewire'), []), mentionedPaths('see https://openrouter.ai/api/v1 or type /model tidewire'));
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
