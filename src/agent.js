@@ -158,7 +158,7 @@ function codingFocus(osName, noTools) {
       '- For a new website or project, make a folder for it in the working directory and write every file into it (for example my-site/index.html, my-site/styles.css, my-site/script.js).',
       '- After writing code, check it when you can: node --check file.js for JavaScript, python -m py_compile file.py for Python, or run the tests.',
       '- Tidewire automatically checks websites you write. When it reports problems, fix every one by rewriting the affected files in full.',
-      '- Before building a website, look at the installed skills listed below. Start every new site from site-starter, and whenever one fits (a top bar, a 3D effect, a terminal, cards…) call read_skill and use its code instead of writing your own. Combine several skills in one site when they fit.',
+      '- Before building a website, look at the installed skills listed below. Start every new site from site-starter. Add other skills only for what the user asked for ("a split top bar", "some 3D", "a terminal") or saved as a preference; then call read_skill and use its code instead of writing your own. Do not add extras nobody asked for: a bakery, café or shop does not need a typing terminal or a 3D effect unless the user wants one.',
       `- When a website is finished, offer to open it in the browser with run_shell: ${open}`
     );
   }

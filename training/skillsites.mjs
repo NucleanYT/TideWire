@@ -183,7 +183,9 @@ export const SKILL_BRIEFS = [
 // what the user asks for → options
 export const SKILL_ASKS = [
   { ask: (b) => `make a website for ${b.name} with a split top bar`, opts: { topbar: true } },
-  { ask: (b) => `make me a website about a ${b.kind} called ${b.name}. make up facts`, opts: { topbar: true, hero: 'ascii-3d', shape: 'donut' } },
+  { ask: (b) => `make me a website about a ${b.kind} called ${b.name}. make up facts`, opts: {} },
+  { ask: (b) => `make a website for my ${b.kind}, it's called ${b.name}`, opts: {} },
+  { ask: (b) => `website for ${b.name} (a ${b.kind}) with a split top bar and a 3D donut`, opts: { topbar: true, hero: 'ascii-3d', shape: 'donut' } },
   { ask: (b) => `website for ${b.name}, dark theme, with a spinning 3D knot`, opts: { hero: 'ascii-3d', shape: 'knot' } },
   { ask: (b) => `build a site for ${b.name} with some 3D and a good top bar`, opts: { topbar: true, hero: 'three-js-hero' } },
   { ask: (b) => `${b.name} landing page, I want a 3D voxel wave in the hero`, opts: { hero: 'voxel-wave' } },
