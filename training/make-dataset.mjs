@@ -197,8 +197,7 @@ const all = [
   ...wrap(QA(ctx)),
 ];
 
-// keep conversations short enough for training (MAX_SEQ in the notebook is 14336 tokens), and keep
-// only every other long one so training stays around an hour on a free T4
+// keep conversations short enough for training (MAX_SEQ in the notebook is 14336 tokens)
 const rawTokens = (x) => {
   let n = JSON.stringify(x.tools || []).length;
   for (const m of x.messages) {
@@ -207,11 +206,10 @@ const rawTokens = (x) => {
   }
   return n / 3.2;
 };
-let longSeen = 0;
 const before = all.length;
 for (let i = 0; i < all.length; i++) {
   const t = rawTokens(all[i]);
-  if (t > 13500 || (t > 11000 && longSeen++ % 2 === 1)) all.splice(i--, 1);
+  if (t > 13500) all.splice(i--, 1);
 }
 if (before > all.length) console.log(`left out ${before - all.length} of the longest conversations`);
 

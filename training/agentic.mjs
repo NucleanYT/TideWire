@@ -345,8 +345,95 @@ function grounding(ctx) {
   return out;
 }
 
+// ------------------------------------------------------------------ editing a skill site
+const COLOUR_ASKS = [
+  ['blue', 'make the accent blue'],
+  ['green', 'change the main colour to green'],
+  ['purple', 'can you make it purple instead'],
+  ['pink', 'switch the accent colour to pink'],
+  ['teal', 'use teal for the buttons and highlights'],
+];
+function siteEdits(ctx) {
+  const out = [];
+  SKILL_BRIEFS.forEach((b, i) => {
+    const [want, ask] = COLOUR_ASKS[i % COLOUR_ASKS.length];
+    const from = ACCENTS.find((c) => c.name !== want && c.name === ACCENTS[(i + 2) % ACCENTS.length].name) || ACCENTS[0];
+    const to = ACCENTS.find((c) => c.name === want);
+    const opts = { topbar: i % 2 === 0, hero: i % 3 === 0 ? 'voxel-wave' : null };
+    const before = composeSite(b, { ...opts, colour: from }).files.find(([f]) => f === 'styles.css')[1];
+    const after = composeSite(b, { ...opts, colour: to }).files.find(([f]) => f === 'styles.css')[1];
+    const folder = slug(b.name);
+    out.push((u) => {
+      const p = `${folder}/styles.css`;
+      return [
+        { role: 'user', content: `${ask} on the ${b.name} site` },
+        ctx.assistantCalls(ctx.call('read_file', { path: p })),
+        ctx.toolResult('read_file', before),
+        ctx.assistantCalls(ctx.call('write_file', { path: p, content: after })),
+        ctx.toolResult('write_file', `Wrote ${ctx.join(u, folder, 'styles.css')} (previous version backed up).`),
+        { role: 'assistant', content: `Done: I changed --accent to ${to.accent} (${want}) in styles.css, so the buttons, links and highlights are ${want} now. Refresh the page to see it. The old version is backed up if you want it back.` },
+      ];
+    });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ small programs: write, run, fix
+const PROGRAMS = [
+  { ask: 'make a python script that rolls two dice', file: 'dice.py', lang: 'py', code: 'import random\n\na = random.randint(1, 6)\nb = random.randint(1, 6)\nprint(f"You rolled {a} and {b} (total {a + b})")\n', out: 'You rolled 4 and 6 (total 10)' },
+  { ask: 'write a python password generator, 16 characters', file: 'password.py', lang: 'py', code: 'import secrets\nimport string\n\nchars = string.ascii_letters + string.digits + "!@#$%^&*"\nprint("".join(secrets.choice(chars) for _ in range(16)))\n', out: 'k7#Qz!p2LmX9@vRt' },
+  { ask: 'make a node script that counts the words in notes.txt', file: 'count-words.js', lang: 'js', code: "const fs = require('fs');\n\nconst text = fs.readFileSync('notes.txt', 'utf8');\nconst words = text.split(/\\s+/).filter(Boolean);\nconsole.log(`${words.length} words`);\n", out: '128 words' },
+  { ask: 'python script that prints the times table for 7', file: 'times7.py', lang: 'py', code: 'for i in range(1, 11):\n    print(f"7 x {i} = {7 * i}")\n', out: '7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70' },
+  { ask: 'make a js script that prints today\'s date nicely', file: 'today.js', lang: 'js', code: "const d = new Date();\nconsole.log(d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));\n", out: 'Saturday, 5 December 2026' },
+  { ask: 'write a python number guessing game', file: 'guess.py', lang: 'py', code: 'import random\n\nsecret = random.randint(1, 100)\nprint("I picked a number from 1 to 100.")\nwhile True:\n    guess = int(input("Your guess: "))\n    if guess < secret:\n        print("Higher!")\n    elif guess > secret:\n        print("Lower!")\n    else:\n        print("You got it!")\n        break\n', out: null },
+  { ask: 'make a node script that lists the 5 biggest files in this folder', file: 'biggest.js', lang: 'js', code: "const fs = require('fs');\n\nconst files = fs.readdirSync('.', { withFileTypes: true })\n  .filter((d) => d.isFile())\n  .map((d) => ({ name: d.name, size: fs.statSync(d.name).size }))\n  .sort((a, b) => b.size - a.size)\n  .slice(0, 5);\nfor (const f of files) console.log(`${(f.size / 1024).toFixed(1)} KB  ${f.name}`);\n", out: '5120.0 KB  video.mp4\n812.4 KB  photo.jpg\n96.0 KB  notes.pdf\n12.3 KB  index.html\n4.1 KB  styles.css' },
+];
+const BROKEN = [
+  { ask: 'run tip.py', file: 'tip.py', bad: 'bill = float(input("Bill: "))\ntip = bill * 0.15\nprint("Tip: " + tip)\n', err: 'Traceback (most recent call last):\n  File "tip.py", line 3, in <module>\n    print("Tip: " + tip)\nTypeError: can only concatenate str (not "float") to str', good: 'bill = float(input("Bill: "))\ntip = bill * 0.15\nprint(f"Tip: {tip:.2f}")\n', why: 'it tried to add a number to text', lang: 'py' },
+  { ask: 'my greet.js crashes, fix it', file: 'greet.js', bad: "const names = ['Ana', 'Ben', 'Cleo'];\nfor (let i = 0; i <= names.length; i++) {\n  console.log('Hi ' + names[i].toUpperCase());\n}\n", err: "TypeError: Cannot read properties of undefined (reading 'toUpperCase')\n    at Object.<anonymous> (greet.js:3:33)", good: "const names = ['Ana', 'Ben', 'Cleo'];\nfor (let i = 0; i < names.length; i++) {\n  console.log('Hi ' + names[i].toUpperCase());\n}\n", why: 'the loop went one past the end of the list (<= instead of <)', lang: 'js', out: 'Hi ANA\nHi BEN\nHi CLEO' },
+  { ask: 'fix average.py, it gives an error', file: 'average.py', bad: 'nums = [4, 8, 15, 16, 23, 42]\nprint("Average:", sum(nums) / len(num))\n', err: 'Traceback (most recent call last):\n  File "average.py", line 2, in <module>\n    print("Average:", sum(nums) / len(num))\nNameError: name \'num\' is not defined. Did you mean: \'nums\'?', good: 'nums = [4, 8, 15, 16, 23, 42]\nprint("Average:", sum(nums) / len(nums))\n', why: 'there was a typo: len(num) instead of len(nums)', lang: 'py', out: 'Average: 18.0' },
+];
+function programs(ctx) {
+  const out = [];
+  const runCmd = (u, file, lang) => (lang === 'py' ? `${isWin(u) ? 'py' : 'python3'} ${q(ctx.join(u, file))}` : `node ${q(ctx.join(u, file))}`);
+  for (const p of PROGRAMS) {
+    out.push((u) => {
+      const msgs = [
+        { role: 'user', content: p.ask },
+        ctx.assistantCalls(ctx.call('write_file', { path: p.file, content: p.code })),
+        ctx.toolResult('write_file', `Wrote ${ctx.join(u, p.file)}.`),
+      ];
+      if (p.out) {
+        msgs.push(ctx.assistantCalls(ctx.call('run_shell', { command: runCmd(u, p.file, p.lang) })));
+        msgs.push(ctx.toolResult('run_shell', `${p.out}\n[exit code 0]`));
+        msgs.push({ role: 'assistant', content: `Made ${p.file} and ran it. It printed:\n\n${p.out}\n\nRun it again with \`${runCmd(u, p.file, p.lang)}\`.` });
+      } else {
+        msgs.push({ role: 'assistant', content: `Made ${p.file}. It asks you for input, so run it yourself in a terminal: \`${runCmd(u, p.file, p.lang)}\`.` });
+      }
+      return msgs;
+    });
+  }
+  for (const b of BROKEN) {
+    out.push((u) => [
+      { role: 'user', content: b.ask },
+      ctx.assistantCalls(ctx.call('read_file', { path: b.file })),
+      ctx.toolResult('read_file', b.bad),
+      ...(b.out
+        ? [ctx.assistantCalls(ctx.call('run_shell', { command: runCmd(u, b.file, b.lang) })), ctx.toolResult('run_shell', `${b.err}\n[exit code 1]`)]
+        : []),
+      ctx.assistantCalls(ctx.call('write_file', { path: b.file, content: b.good })),
+      ctx.toolResult('write_file', `Wrote ${ctx.join(u, b.file)} (previous version backed up).`),
+      ...(b.out
+        ? [ctx.assistantCalls(ctx.call('run_shell', { command: runCmd(u, b.file, b.lang) })), ctx.toolResult('run_shell', `${b.out}\n[exit code 0]`)]
+        : []),
+      { role: 'assistant', content: `Fixed it: ${b.why}.${b.out ? ` It runs now and prints:\n\n${b.out}` : ' Run it again and it should work.'}` },
+    ]);
+  }
+  return out;
+}
+
 export function AGENTIC(ctx) {
-  return [...fileOps(ctx), ...madeUpTools(ctx), ...honesty(ctx), ...recovery(ctx), ...grounding(ctx), ...grounding(ctx)];
+  return [...fileOps(ctx), ...madeUpTools(ctx), ...honesty(ctx), ...recovery(ctx), ...grounding(ctx), ...grounding(ctx), ...siteEdits(ctx), ...programs(ctx), ...programs(ctx)];
 }
 export function IDENTITY_QA() {
   return IDENTITY.map(([q2, a]) => () => [{ role: 'user', content: q2 }, { role: 'assistant', content: a }]);
