@@ -87,4 +87,8 @@ check('stalling: "Sure! I\'ll build it…" with nothing done', stalled("Sure! I'
 check('not stalling: an offer ("want me to…?")', !stalled("Done! Want me to open it?") && !stalled("I'll make it blue if you want."), '');
 check('not stalling: a normal answer', !stalled('A for loop repeats code a set number of times.'), '');
 
+const { checkHtml } = await import('../src/check.js');
+const leftover = checkHtml('<!DOCTYPE html>\n<html><head><title>x</title></head><body>\n<div><!-- put a 3D skill here, e.g. ascii-3d --></div>\n<footer>© Your name</footer>\n</body></html>\n').issues;
+check('checker flags "put X here" comments and starter example text', leftover.some((i) => /put something here/.test(i)) && leftover.some((i) => /never replaced/.test(i)), leftover);
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

@@ -28,8 +28,17 @@ export function buildAll() {
     fs.mkdirSync(demo, { recursive: true });
     const usesThree = name === 'three-js-hero';
     const isStarter = name === 'site-starter';
+    // the starter's demo fills in its example text, like a real site would
+    const filled = html
+      .replace('Build something people remember.', 'Site starter demo')
+      .replace("A short, clear sentence about what this is and who it's for.", 'This page shows the site-starter skill on its own.')
+      .replace('One line that sums up why these matter.', 'Three example cards.')
+      .replace('Say what makes it fast, in one or two sentences.', 'Loads in under a second.')
+      .replace("Say how it protects people's data.", 'Nothing leaves your computer.')
+      .replace('Say what it costs and why.', 'Costs nothing to use.')
+      .replace('© Your name', '© Tidewire');
     const body = isStarter
-      ? html
+      ? filled
       : `<main class="wrap">
   <section class="hero" id="top">
     <div>

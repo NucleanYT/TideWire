@@ -48,6 +48,7 @@ code { font-family: var(--mono); font-size: 0.92em; }
 .hero-title { font-size: clamp(40px, 6.4vw, 76px); letter-spacing: -0.04em; }
 .hero-lede { color: var(--mute); font-size: clamp(16px, 1.6vw, 19px); max-width: 52ch; margin-top: 20px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.hero > :only-child { grid-column: 1 / -1; }
 @media (max-width: 860px) { .hero { grid-template-columns: 1fr; min-height: 0; } }
 
 .btn {
@@ -86,7 +87,6 @@ code { font-family: var(--mono); font-size: 0.92em; }
         <a class="btn btn-ghost" href="#features">Learn more</a>
       </div>
     </div>
-    <div><!-- put a 3D skill here, e.g. ascii-3d or voxel-wave --></div>
   </section>
 
   <section class="section" id="features">
@@ -110,3 +110,5 @@ code { font-family: var(--mono); font-size: 0.92em; }
 - Colours: change only the variables at the top of :root (`--bg`, `--surface`, `--text`, `--mute`, `--accent`). For a light site use `--bg: #fafaf9; --surface: #ffffff; --text: #111113; --mute: #5b5b62; --line: rgba(0,0,0,.1);`.
 - Use `.section` for every section and give it an `id` so the top bar can link to it.
 - Use `.card-grid` + `.card` for any list of features, plans or projects.
+- Replace every example text ("Build something people remember", "Say what…", "© Your name") with real content about the site.
+- Only if the user wants a 3D effect: put that skill's HTML in a second `<div>` inside `.hero`, after the text `<div>`. Without one, the hero is a single column.

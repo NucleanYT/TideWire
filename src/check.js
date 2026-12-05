@@ -92,6 +92,15 @@ export function checkHtml(html, file = 'index.html') {
     }
   }
   for (const r of refs) if (!ids.has(r.id)) issues.push(`${file}:${r.line} ${r.what} points to an id that doesn't exist`);
+  // leftovers from a template: example text that was never replaced, or "put X here" notes
+  for (const [re, what] of [
+    [/<!--[^>]*\b(?:put|add|insert|replace)\b[^>]*\bhere\b[^>]*-->|<!--\s*(?:TODO|FIXME|placeholder)\b[^>]*-->/i, 'a "put something here" comment was left in'],
+    [/Build something people remember|A short, clear sentence about what this is|Say what makes it fast|Say how it protects people|Say what it costs and why|One line that sums up why|©\s*Your name/, 'example text from the site-starter skill was never replaced with real content'],
+    [/Lorem ipsum/i, 'it still has "Lorem ipsum" filler text'],
+  ]) {
+    const hit = html.match(re);
+    if (hit) issues.push(`${file}:${lineAt(html, hit.index)} ${what}: "${hit[0].slice(0, 60)}"`);
+  }
   return { issues, ids, classes, local };
 }
 

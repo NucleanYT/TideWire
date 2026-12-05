@@ -25,3 +25,5 @@ At the start of any new website or landing page, before adding anything else. Al
 - Colours: change only the variables at the top of :root (`--bg`, `--surface`, `--text`, `--mute`, `--accent`). For a light site use `--bg: #fafaf9; --surface: #ffffff; --text: #111113; --mute: #5b5b62; --line: rgba(0,0,0,.1);`.
 - Use `.section` for every section and give it an `id` so the top bar can link to it.
 - Use `.card-grid` + `.card` for any list of features, plans or projects.
+- Replace every example text ("Build something people remember", "Say what…", "© Your name") with real content about the site.
+- Only if the user wants a 3D effect: put that skill's HTML in a second `<div>` inside `.hero`, after the text `<div>`. Without one, the hero is a single column.
