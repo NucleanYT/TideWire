@@ -132,6 +132,7 @@ async function ollamaChat(m, messages, tools, onText, signal, onProgress) {
             content += msg.content;
             emit(msg.content);
             progress({ phase: 'text', chars: content.length });
+            if (content.length > MAX_REPLY_CHARS) throw new Error(`${m.name} kept writing without stopping (${Math.round(content.length / 1000)}k characters), so I stopped it. It's probably stuck repeating itself. Try again with a shorter request, or a stronger model with /model.`);
           } else if (!msg.thinking && !j.done) progress({ phase: 'text', chars: content.length, pieces });
           for (const tc of msg.tool_calls || []) {
             calls.push({ id: 'call_' + calls.length, name: tc.function?.name, args: parseArgs(tc.function?.arguments) });
@@ -147,6 +148,9 @@ async function ollamaChat(m, messages, tools, onText, signal, onProgress) {
     guard.done();
   }
 }
+
+// A whole website is ~20k characters; far beyond that, a local model is almost always stuck in a loop.
+const MAX_REPLY_CHARS = Number(process.env.TIDEWIRE_MAX_REPLY_CHARS) || 80000;
 
 // Stop waiting if the model sends nothing at all for this long (it may be overloaded or stuck).
 const IDLE_MS = Number(process.env.TIDEWIRE_IDLE_TIMEOUT_MS) || 120000;
