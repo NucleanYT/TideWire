@@ -62,6 +62,8 @@ function statusLine(modelName) {
       ? `  writing ${p.file ? p.file.split(/[\\/]/).pop() : p.name}… ${k(p.chars)} chars · ${p.seconds}s`
       : p.phase === 'thinking'
         ? `  thinking… ${p.seconds}s`
+        : p.phase === 'text'
+          ? `  ${modelName} is writing… ${p.chars ? k(p.chars) + ' chars' : (p.pieces || 0) + ' tokens'} · ${p.seconds}s` + (p.seconds >= 60 ? '  (Ctrl+C to stop)' : '')
         : `  waiting for ${modelName}… ${p.seconds}s` + (p.seconds >= 30 ? '  (Ctrl+C to stop)' : '');
   const render = () => {
     if (!tty || !info) return;

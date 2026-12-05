@@ -66,6 +66,14 @@ const MAX_CHECK_ROUNDS = 2;
 // path that doesn't exist, and nothing was written in this request, it's caught here.
 const CLAIMS_WRITE = /\bI(?:'ve| have)?\s+(?:just\s+|also\s+)?(?:built|created|wrote|written|made|saved|generated|put)\b/i;
 
+// "Sure! I'll build it…" and then the reply just ends, with no tool call: the model announced work instead of doing it.
+const PROMISE = /\b(?:I'll|I will|I'm going to|I am going to|let me|now I'll|going to)\s+(?:now\s+|first\s+|quickly\s+|go ahead and\s+)?(?:build|create|make|write|start|set up|generate|put|move|run|open|fix|add|update|change|edit|read|check|copy|install|delete)\b/i;
+const CONDITIONAL = /\?\s*$|\b(?:if you|want me|should I|shall I|would you|do you want|let me know)\b/i;
+export function stalled(text) {
+  const t = String(text || '').trim();
+  return !!t && t.length < 600 && PROMISE.test(t) && !CONDITIONAL.test(t);
+}
+
 /** Absolute paths mentioned in a reply (Windows C:\…, ~/…, or /a/b…). */
 export function mentionedPaths(text) {
   const t = String(text || '');
@@ -186,6 +194,7 @@ export class Agent {
     const did = { tools: 0, wrote: 0 };
     let checkRounds = 0;
     let honestyRounds = 0;
+    let stallRounds = 0;
     // keep context small enough for local models
     if (this.history.length > 40) this.history = this.history.slice(-40);
     while (this.history.length && this.history[0].role !== 'user') this.history.shift();
@@ -213,6 +222,16 @@ export class Agent {
       stream?.end(res.content);
       this.history.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
       if (!res.toolCalls.length) {
+        // stalling check: it said it would do something, then stopped without calling a tool
+        if (!this.noTools && stallRounds < 1 && stalled(res.content)) {
+          stallRounds++;
+          this.opts.onNotice?.('it said it would start but stopped without doing anything. Telling it to go ahead…');
+          this.history.push({
+            role: 'user',
+            content: '[Tidewire automatic check] You said what you are going to do, but you did not call any tool, so nothing happened. Do it now: call the tools (read_skill, write_file, run_shell…) in this reply. Do not announce it again.',
+          });
+          continue;
+        }
         // honesty check: the reply describes work that never happened in this request
         const lie = this.noTools ? '' : falseClaim(res.content, did);
         if (lie) {

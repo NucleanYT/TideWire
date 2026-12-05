@@ -82,4 +82,9 @@ check('"write_file <path> {json}" in ```shell blocks (seen from the trained mode
 r = x('You could call write_file with a path and content to save it.', NAMES);
 check('mentioning a tool name in a sentence is not a call', r.calls.length === 0, r);
 
+const { stalled } = await import('../src/agent.js');
+check('stalling: "Sure! I\'ll build it…" with nothing done', stalled("Sure! I'll build it from the site-starter template with a split top bar, 3D cards and a typing terminal."), '');
+check('not stalling: an offer ("want me to…?")', !stalled("Done! Want me to open it?") && !stalled("I'll make it blue if you want."), '');
+check('not stalling: a normal answer', !stalled('A for loop repeats code a set number of times.'), '');
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

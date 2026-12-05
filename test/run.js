@@ -26,6 +26,8 @@ function decide(messages, hasTools, model) {
   }
   if (u.includes('move it')) return { content: '```json\n{"name": "move_file", "arguments": {"path": "a", "new_path": "b"}}\n```' };
   if (u.includes('shell style')) return { content: 'Writing it now.\n```shell\nwrite_file shellstyle/a.css {"content":"body {\\n\\tmargin: 0;\\n}"}\n```\n' };
+  if (u.includes('you did not call any tool')) return { call: { name: 'write_file', args: { path: 'stall/index.html', content: '<!DOCTYPE html>\n<title>Crumbl</title>\n' } } };
+  if (u.includes('stall please')) return { content: "Sure! I'll build it from the site-starter template with a split top bar." };
   if (u.includes('tools wrapper')) return { content: '<tools>\n{"name": "list_dir", "arguments": {"path": "."}}\n</tools>' };
   if (u.includes('json call')) return { content: JSON.stringify({ name: 'write_file', arguments: { path: 'crumbl/index.html', content: '<!DOCTYPE html>\n<title>Crumbl</title>\n' } }) };
   if (u.includes('fake build')) return { content: 'I built a new website in /nowhere/tidewire-site: index.html, styles.css and script.js.' };
@@ -185,6 +187,8 @@ r = await cli(['run', 'shell style please'], [['allow?', 'y']]);
   const f = path.join(WORK, 'shellstyle', 'a.css');
   check('"write_file path {json}" in a ```shell block is run, with real new lines, and hidden', fs.existsSync(f) && fs.readFileSync(f, 'utf8') === 'body {\n\tmargin: 0;\n}' && !r.out.includes('```shell') && !r.out.includes('\\n'), r.out);
 }
+r = await cli(['run', 'stall please'], [['allow?', 'y']]);
+check('"I\'ll build it…" with no tool call gets nudged into actually doing it', fs.existsSync(path.join(WORK, 'stall', 'index.html')) && r.out.includes('stopped without doing anything'), r.out);
 r = await cli(['run', 'tools wrapper please'], [['allow?', 'y']]);
 check('<tools>{json}</tools> call is run and hidden from the screen', r.out.includes('list_dir') && r.out.includes('Done.') && !r.out.includes('<tools>') && !r.out.includes('{"name"'), r.out);
 r = await cli(['run', 'json call please'], [['allow?', 'y']]);

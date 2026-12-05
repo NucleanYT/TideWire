@@ -102,6 +102,7 @@ async function ollamaChat(m, messages, tools, onText, signal, onProgress) {
     }
     const emit = makeThinkFilter(onText);
     let content = '';
+    let pieces = 0;
     const calls = [];
     const dec = new TextDecoder();
     let buf = '';
@@ -125,11 +126,13 @@ async function ollamaChat(m, messages, tools, onText, signal, onProgress) {
             throw new Error('Ollama: ' + j.error);
           }
           const msg = j.message || {};
+          pieces++;
           if (msg.thinking) progress({ phase: 'thinking' });
           if (msg.content) {
             content += msg.content;
             emit(msg.content);
-          }
+            progress({ phase: 'text', chars: content.length });
+          } else if (!msg.thinking && !j.done) progress({ phase: 'text', chars: content.length, pieces });
           for (const tc of msg.tool_calls || []) {
             calls.push({ id: 'call_' + calls.length, name: tc.function?.name, args: parseArgs(tc.function?.arguments) });
           }
