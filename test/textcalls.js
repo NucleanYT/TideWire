@@ -76,4 +76,10 @@ check('braces and quotes inside strings do not break the JSON scan', r.calls.len
 r = x('{"name": "write_file", "arguments": {"path": "a.html", "content": "<html', NAMES);
 check('unfinished JSON call is left alone', r.calls.length === 0, r);
 
+r = x('### Step 3\n```shell\nwrite_file C:\\Users\\me\\voxel-executor\\styles.css {"content":"* { box-sizing: border-box; }\\nbody {\\n\\tmargin: 0;\\n}", "path":"C:\\\\Users\\\\me\\\\voxel-executor\\\\styles.css"}\n```\n\n### Step 4\n```shell\nwrite_file C:\\Users\\me\\voxel-executor\\script.js {"content":"console.log(1);\\n"}\n```\nDone.', NAMES);
+check('"write_file <path> {json}" in ```shell blocks (seen from the trained model)', r.calls.length === 2 && r.calls[0].args.path === 'C:\\Users\\me\\voxel-executor\\styles.css' && r.calls[0].args.content === '* { box-sizing: border-box; }\nbody {\n\tmargin: 0;\n}' && r.calls[1].args.path === 'C:\\Users\\me\\voxel-executor\\script.js' && !r.content.includes('write_file') && r.content.includes('Done.'), r);
+
+r = x('You could call write_file with a path and content to save it.', NAMES);
+check('mentioning a tool name in a sentence is not a call', r.calls.length === 0, r);
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

@@ -5,6 +5,7 @@
 //   <xml><name>write_file</name><arguments><path>a</path><content><![CDATA[...]]></content></arguments></xml>
 //   <function=write_file><parameter=path>a</parameter>...</function>     (Qwen3-Coder)
 //   a JSON call anywhere: {"name": "...", "arguments": {...}}, bare, in ```json or in <tools>…</tools>
+//   a tool name then JSON arguments: write_file C:\\site\\styles.css {"content": "...", "path": "..."}
 // Only names of real tools are accepted, and an unfinished call is left alone.
 
 function jsonCall(text, names) {
@@ -108,6 +109,35 @@ export function extractTextToolCalls(content, toolNames) {
   };
 
   for (const m of text.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g)) add(jsonCall(m[1], names), m.index, m.index + m[0].length);
+
+  // tool name, maybe a path, then JSON arguments: write_file C:\a\b.css {"content": "…", "path": "…"}
+  // (often inside a ```shell block)
+  for (const m of text.matchAll(/\b([a-z][a-z_]{2,30})\b([^\n{`]{0,300}?)\{\s*"/g)) {
+    if (!names.has(m[1])) continue;
+    const open = m.index + m[0].length - text.slice(m.index, m.index + m[0].length).match(/\{\s*"$/)[0].length;
+    const stop = jsonEnd(text, open);
+    if (stop < 0) continue;
+    let args;
+    try {
+      args = JSON.parse(text.slice(open, stop));
+    } catch {
+      continue;
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args) || 'name' in args) continue;
+    const between = m[2].trim().replace(/^["']|["']$/g, '');
+    if (between && !args.path && /^(?:[A-Za-z]:\\|~|\/|\.{0,2}[\w-])/.test(between) && !/\s{2,}/.test(between)) args.path = between;
+    let start = m.index;
+    let end = stop;
+    const before = text.slice(0, start).match(/```[\w-]*\s*$/);
+    if (before) {
+      const close = text.slice(end).match(/^\s*```/);
+      if (close) {
+        start -= before[0].length;
+        end += close[0].length;
+      }
+    }
+    add({ name: m[1], args }, start, end);
+  }
 
   // a JSON call anywhere, bare or wrapped: <tools>{…}</tools>, <tool>…, ```json …```
   for (const m of text.matchAll(/\{\s*"(?:name|function|tool)"\s*:/g)) {

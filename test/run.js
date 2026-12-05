@@ -25,6 +25,7 @@ function decide(messages, hasTools, model) {
     return { content: "Sorry, I didn't actually create anything yet." };
   }
   if (u.includes('move it')) return { content: '```json\n{"name": "move_file", "arguments": {"path": "a", "new_path": "b"}}\n```' };
+  if (u.includes('shell style')) return { content: 'Writing it now.\n```shell\nwrite_file shellstyle/a.css {"content":"body {\\n\\tmargin: 0;\\n}"}\n```\n' };
   if (u.includes('tools wrapper')) return { content: '<tools>\n{"name": "list_dir", "arguments": {"path": "."}}\n</tools>' };
   if (u.includes('json call')) return { content: JSON.stringify({ name: 'write_file', arguments: { path: 'crumbl/index.html', content: '<!DOCTYPE html>\n<title>Crumbl</title>\n' } }) };
   if (u.includes('fake build')) return { content: 'I built a new website in /nowhere/tidewire-site: index.html, styles.css and script.js.' };
@@ -179,6 +180,11 @@ r = await cli(['run', 'xml tag question']);
 check('text that only looks like a tool call is still shown in full', r.out.includes('In XML you can write <name>Bob</name> for a name tag.'), r.out);
 r = await cli(['run', 'move it please']);
 check('a made-up tool gets a helpful "no such tool, use run_shell" answer', r.out.includes('move_file') && r.out.includes('There is no tool called') && r.out.includes('Done.'), r.out);
+r = await cli(['run', 'shell style please'], [['allow?', 'y']]);
+{
+  const f = path.join(WORK, 'shellstyle', 'a.css');
+  check('"write_file path {json}" in a ```shell block is run, with real new lines, and hidden', fs.existsSync(f) && fs.readFileSync(f, 'utf8') === 'body {\n\tmargin: 0;\n}' && !r.out.includes('```shell') && !r.out.includes('\\n'), r.out);
+}
 r = await cli(['run', 'tools wrapper please'], [['allow?', 'y']]);
 check('<tools>{json}</tools> call is run and hidden from the screen', r.out.includes('list_dir') && r.out.includes('Done.') && !r.out.includes('<tools>') && !r.out.includes('{"name"'), r.out);
 r = await cli(['run', 'json call please'], [['allow?', 'y']]);

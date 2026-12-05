@@ -16,7 +16,7 @@ const MAX_STEPS = 16;
  */
 function hideTextCalls(onText) {
   if (!onText) return null;
-  const MARK = /<tool_call>|<tools?>|<function_call>|<xml>|<name>|<function=|\{\s*"(?:name|function|tool)"\s*:/;
+  const MARK = /<tool_call>|<tools?>|<function_call>|<xml>|<name>|<function=|\{\s*"(?:name|function|tool)"\s*:|```[\w-]*\s*\n?\s*(?:write_file|run_shell|read_file|list_dir|web_fetch|remember|read_skill)\b|^\s*(?:write_file|run_shell|read_file|list_dir|web_fetch|remember|read_skill)\s+[^\n{]*\{/m;
   let buf = '';
   let shown = '';
   let hidden = false;
@@ -44,9 +44,9 @@ function hideTextCalls(onText) {
         hidden = true;
         show(buf.slice(0, m.index));
         buf = '';
-      } else if (buf.length > 12) {
-        show(buf.slice(0, -12)); // keep the end back in case a marker is split across chunks
-        buf = buf.slice(-12);
+      } else if (buf.length > 120) {
+        show(buf.slice(0, -120)); // keep the end back in case a marker is split across chunks
+        buf = buf.slice(-120);
       }
     },
     end(content) {
